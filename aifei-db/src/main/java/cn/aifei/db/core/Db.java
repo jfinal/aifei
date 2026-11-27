@@ -415,6 +415,13 @@ public class Db {
         return use().countBy(table, whereOrField, paraArray);
     }
 
+    /**
+     * 用法：Db.existsBy("account", "id = ? and deleted = false", 123);
+     */
+    public static boolean existsBy(String table, String whereOrField, Object... paraArray) {
+        return use().existsBy(table, whereOrField, paraArray);
+    }
+
     // batch 操作 --------------------------------------------------------------------------
 
     /**

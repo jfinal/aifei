@@ -17,6 +17,9 @@
 package cn.aifei.db.executor;
 
 import cn.aifei.db.core.*;
+import cn.aifei.db.dialect.Dialect;
+import cn.aifei.db.dialect.SqlServerDialect;
+import cn.aifei.db.dialect.SqliteDialect;
 import cn.aifei.db.hook.QueryHook;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -258,6 +261,27 @@ public class QueryExecutor {
             throw new AifeiDbException("The countBy method allows querying only a single field.");
         }
         return dao.config().getTypeConverter().toLong(temp);
+    }
+
+    public boolean existsBy(AifeiDao<?, ?> dao, String table, String whereOrField, Object[] paraArray) {
+        if (table == null) {
+            throw new IllegalArgumentException("table can not be null.");
+        }
+        if (whereOrField == null) {
+            throw new IllegalArgumentException("where can not be null.");
+        }
+
+        Dialect dialect = dao.config().getDialect();
+        SqlPara sqlPara;
+        if (dialect instanceof SqlServerDialect) {
+            sqlPara = dialect.findBy(table.trim(), "TOP (1) 1 AS exists_flag", whereOrField, paraArray);
+        } else {
+            String selectedFields = dialect instanceof SqliteDialect ? "1" : "1 AS exists_flag";
+            sqlPara = dialect.findBy(table.trim(), selectedFields, whereOrField, paraArray);
+            sqlPara = dialect.paginate(1, 1, sqlPara);
+        }
+        dao.sqlPara(sqlPara);
+        return !execute(dao, true).isEmpty();
     }
 
     // 去除 queryBy 方法，对比直接使用 Db.sql(...).query() 并没有节省代码，反而提高了学习成本与认知负载

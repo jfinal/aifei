@@ -258,4 +258,8 @@ public abstract class #(tableInfo.baseModelName)<T extends #(tableInfo.baseModel
     public static long countBy(String whereOrField, Object... paraArray) {
         return dao().countBy(whereOrField, paraArray);
     }
+
+    public static boolean existsBy(String whereOrField, Object... paraArray) {
+        return dao().existsBy(whereOrField, paraArray);
+    }
 #end

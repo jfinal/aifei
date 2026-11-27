@@ -240,5 +240,12 @@ public abstract class BaseDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> e
     public long countBy(String whereOrField, Object... paraArray) {
         return config.getQueryExecutor().countBy(this, table.name, whereOrField, paraArray);
     }
+
+    /**
+     * 例子：User.existsBy("id = ? and deleted = false", 123);
+     */
+    public boolean existsBy(String whereOrField, Object... paraArray) {
+        return config.getQueryExecutor().existsBy(this, table.name, whereOrField, paraArray);
+    }
 }
 

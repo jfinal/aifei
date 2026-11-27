@@ -261,4 +261,12 @@ public class Dao extends AifeiDao<Dao, Row> {
     // public long countBy(String table, String field, Object value) {
     //     return config.queryExecutor.countBy(this, table, field, new Object[]{value});
     // }
+
+    /**
+     * 用法：Db.existsBy("account", "id = ? and deleted = false", 123);
+     */
+    public boolean existsBy(String table, String whereOrField, Object... paraArray) {
+        // 只需判断是否有匹配行，委托 QueryExecutor 可省去 FindExecutor 将首行封装为 Row 的开销
+        return config.queryExecutor.existsBy(this, table, whereOrField, paraArray);
+    }
 }
