@@ -19,6 +19,7 @@ package cn.aifei.db.generator;
 import cn.aifei.db.dialect.Dialect;
 import cn.aifei.db.dialect.OracleDialect;
 import cn.aifei.enjoy.util.StrUtil;
+import java.util.Locale;
 
 /**
  * fieldName 转化为 attrName
@@ -36,7 +37,7 @@ public interface FieldToAttr {
         @Override
         public String convert(Dialect dialect, String fieldName) {
             if (dialect instanceof OracleDialect) {
-                fieldName = fieldName.toLowerCase();
+                fieldName = fieldName.toLowerCase(Locale.ROOT);
             }
             return StrUtil.toCamelCase(fieldName);
         }

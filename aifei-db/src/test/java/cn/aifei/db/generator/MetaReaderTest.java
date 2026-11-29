@@ -38,6 +38,7 @@ import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -122,7 +123,7 @@ public class MetaReaderTest {
     @Test
     public void fieldMetadataUsesConfiguredAttributeConverterAndAutoIncrementFlag() throws Exception {
         TestMetaReader reader = new TestMetaReader();
-        reader.setFieldToAttr((dialect, fieldName) -> "attr_" + fieldName.toLowerCase());
+        reader.setFieldToAttr((dialect, fieldName) -> "attr_" + fieldName.toLowerCase(Locale.ROOT));
         reader.setReadFieldAutoIncrement(true);
         Column column = column("  USER_ID  ", Integer.class.getName(), Types.INTEGER);
         column.autoIncrement = true;
@@ -151,6 +152,7 @@ public class MetaReaderTest {
 
         List<FieldInfo> fields = reader.readFields(new OracleDialect(), integer, longValue, large, decimal);
 
+        assertEquals("integerValue", fields.get(0).attrName);
         assertEquals("Integer", fields.get(0).javaType);
         assertEquals("Long", fields.get(1).javaType);
         assertEquals(BigDecimal.class.getName(), fields.get(2).javaType);

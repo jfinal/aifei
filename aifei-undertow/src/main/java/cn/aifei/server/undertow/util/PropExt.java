@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
+import java.util.Locale;
 import java.util.Properties;
 
 /**
@@ -203,7 +204,7 @@ public class PropExt {
     public Boolean getBoolean(String key, Boolean defaultValue) {
         String value = get(key);
         if (value != null) {
-            value = value.toLowerCase();
+            value = value.toLowerCase(Locale.ROOT);
             if ("true".equals(value)) {
                 return true;
             } else if ("false".equals(value)) {

@@ -19,6 +19,7 @@ package cn.aifei.util;
 import cn.aifei.log.Log;
 import java.io.*;
 import java.nio.file.Files;
+import java.util.Locale;
 import java.util.Properties;
 
 /**
@@ -219,7 +220,7 @@ public class Prop {
     public Boolean getBoolean(String key, Boolean defaultValue) {
         String value = get(key);
         if (value != null) {
-            value = value.toLowerCase();
+            value = value.toLowerCase(Locale.ROOT);
             if ("true".equals(value)) {
                 return true;
             } else if ("false".equals(value)) {

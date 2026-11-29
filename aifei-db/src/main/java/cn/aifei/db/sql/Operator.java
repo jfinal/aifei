@@ -17,6 +17,7 @@
 package cn.aifei.db.sql;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -82,7 +83,7 @@ public enum Operator {
         Map<String, Operator> ret = new HashMap<>();
         for (Operator op : values()) {
             ret.put(op.key, op);
-            ret.put(op.key.toLowerCase(), op);
+            ret.put(op.key.toLowerCase(Locale.ROOT), op);
         }
         ret.put("<>", NOT_EQUAL);
         return ret;

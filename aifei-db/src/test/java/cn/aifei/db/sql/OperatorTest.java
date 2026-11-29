@@ -31,6 +31,8 @@ public class OperatorTest {
         assertSame(Operator.NOT_EQUAL, Operator.of("<>"));
         assertSame(Operator.IN, Operator.of("IN"));
         assertSame(Operator.IN, Operator.of("in"));
+        assertSame(Operator.LIKE, Operator.of("LIKE"));
+        assertSame(Operator.LIKE, Operator.of("like"));
         assertSame(Operator.NOT_CONTAINS, Operator.of("notContains"));
         assertSame(Operator.NOT_CONTAINS, Operator.of("notcontains"));
 

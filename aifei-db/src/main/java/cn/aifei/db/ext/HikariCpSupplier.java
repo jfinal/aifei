@@ -20,6 +20,7 @@ import cn.aifei.enjoy.util.StrUtil;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -228,13 +229,14 @@ public class HikariCpSupplier implements Supplier<DataSource> {
 			config.addDataSourceProperty("printLog", printLog);
 		}
 
-		if(jdbcUrl.toLowerCase().contains(":mysql:")){
+		String lowercaseJdbcUrl = jdbcUrl.toLowerCase(Locale.ROOT);
+		if(lowercaseJdbcUrl.contains(":mysql:")){
 			config.addDataSourceProperty("cachePrepStmts", "true");
 			config.addDataSourceProperty("useServerPrepStmts", "true");
 			config.addDataSourceProperty("prepStmtCacheSize", "256");
 			config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
 		}
-		if(jdbcUrl.toLowerCase().contains(":postgresql:")){
+		if(lowercaseJdbcUrl.contains(":postgresql:")){
 			if(this.readOnly){
 				config.addDataSourceProperty("readOnly", "true");
 			}
