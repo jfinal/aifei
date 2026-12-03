@@ -263,9 +263,33 @@ public class Transaction<R> {
     }
 
     /**
-     * 设置事务提交成功后的回调，按注册顺序的逆序执行。
+     * 注册事务提交成功后的回调，按注册顺序的逆序执行。
+     * 同一线程、同一 DbConfig 的嵌套事务共用回调列表，仅在最外层事务成功提交后执行，回滚时跳过。
      * 回调在连接关闭和 ThreadLocal 清理后执行，其中的数据库操作不属于当前事务。
      * 回调抛出的 Exception 仅记录日志，Error 仍向外抛出。
+     *
+     * <p>例如，撤销一个角色的权限会影响多个账户的授权结果。读写方共用一个进程内版本号：
+     * <pre>{@code
+     * private static final AtomicLong authorizationVersion = new AtomicLong();
+     *
+     * // 查询授权时先固定缓存键，本地缓存未命中时再查库
+     * boolean authorize(int accountId, String actionPath) {
+     *     String key = authorizationVersion.get() + ":" + accountId + ":" + actionPath;
+     *     return cache.get("authorization", key, Duration.ofMinutes(10),
+     *             () -> hasActionPermission(accountId, actionPath));
+     * }
+     *
+     * // 撤销角色的全部显式授权，提交成功后再推进缓存版本
+     * int revokePermissions(int roleId) {
+     *     return Db.transaction(tx -> {
+     *         int count = Db.deleteBy("role_permission", "role_id", roleId);
+     *         tx.onCommitSuccess(authorizationVersion::incrementAndGet);
+     *         return count;
+     *     });
+     * }
+     * }</pre>
+     * 若在提交前推进版本，并发查询可能把尚未撤销的权限写入新键。提交后再推进版本，
+     * 此后的请求使用新键。撤权前已查到“允许”的请求即使稍后才回填，也只写入旧键，旧条目到期后回收。
      */
     public void onCommitSuccess(Runnable onCommitSuccess) {
         if (onCommitSuccess != null) {

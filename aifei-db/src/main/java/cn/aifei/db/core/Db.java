@@ -536,6 +536,8 @@ public class Db {
      *     }
      * });
      * </pre>
+     *
+     * @see cn.aifei.db.transaction.Transaction#onCommitSuccess(Runnable) 提交成功后使授权缓存失效的示例
      */
     public static <R> R transaction(Atom<R> atom) {
         return use().transaction(atom);
