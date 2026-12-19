@@ -21,7 +21,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * where、and 子句中使用的操作符，支持以下操作符：
+ * #where 和 #and 指令的第二个参数支持以下操作符，大小写规则见 {@link #of(String)}。
+ * <pre>{@code
  *   =
  *   !=
  *   <>
@@ -38,9 +39,12 @@ import java.util.Map;
  *   like
  *   not like
  *   contains
- *   notContains
- *   startsWith
- *   endsWith
+ *   not contains
+ *   starts with
+ *   not starts with
+ *   ends with
+ *   not ends with
+ * }</pre>
  *
  * 其中 is null 与 is not null 操作符没有参数，其它操作符均只有 1 个参数。
  */
@@ -68,10 +72,14 @@ public enum Operator {
     NOT_LIKE("NOT LIKE", LikeMode.BOTH),
 
     // like 扩展操作符
-    CONTAINS("contains", "LIKE", LikeMode.BOTH),
-    NOT_CONTAINS("notContains", "NOT LIKE", LikeMode.BOTH),
-    STARTS_WITH("startsWith", "LIKE", LikeMode.RIGHT),
-    ENDS_WITH("endsWith", "LIKE", LikeMode.LEFT);
+    CONTAINS("CONTAINS", "LIKE", LikeMode.BOTH),
+    NOT_CONTAINS("NOT CONTAINS", "NOT LIKE", LikeMode.BOTH),
+
+    STARTS_WITH("STARTS WITH", "LIKE", LikeMode.RIGHT),
+    NOT_STARTS_WITH("NOT STARTS WITH", "NOT LIKE", LikeMode.RIGHT),
+
+    ENDS_WITH("ENDS WITH", "LIKE", LikeMode.LEFT),
+    NOT_ENDS_WITH("NOT ENDS WITH", "NOT LIKE", LikeMode.LEFT);
 
     private final String key;
     private final String sql;
@@ -83,9 +91,9 @@ public enum Operator {
         Map<String, Operator> ret = new HashMap<>();
         for (Operator op : values()) {
             ret.put(op.key, op);
-            ret.put(op.key.toLowerCase(Locale.ROOT), op);
+            ret.put(op.key.toLowerCase(Locale.ROOT), op);   // 支持小写字符
         }
-        ret.put("<>", NOT_EQUAL);
+        ret.put("<>", NOT_EQUAL);                           // 支持 '!=' 等价操作符
         return ret;
     }
 
@@ -104,7 +112,8 @@ public enum Operator {
     }
 
     /**
-     * 参数 key 支持全大写与全小写字符，但不支持前后空格。
+     * 操作符支持全大写或全小写，单词之间用一个空格，首尾不能有空格。
+     * 另支持 {@code <>} 作为 {@code !=} 的别名。
      */
     public static Operator of(String key) {
         return cache.get(key);
@@ -115,7 +124,7 @@ public enum Operator {
     }
 
     /**
-     * 对 like、not like、contains、notContains、startsWith、endsWith 参数值做包装
+     * 根据匹配方式为 LIKE 或 NOT LIKE 的参数值添加百分号
      */
     public Object toLikeValue(Object value) {
         // if (value == null || likeMode == LikeMode.NONE) {

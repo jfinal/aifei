@@ -377,7 +377,7 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
     // 前端传递 orderBy 变量
     {
        name: 'james',
-       orderBy: { field: 'updated', order: 'desc' }
+       orderBy: { field: 'created', order: 'desc' }
     }
 
     // 后端接收参数并使用
@@ -395,6 +395,29 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 - 无需拼接字符串
 
 这不仅提升安全性，也使 AI 在生成排序逻辑时无需构造复杂表达，从而提升生成稳定性。
+
+#### SQL 指令的大小写
+
+- 查询条件指令 `#where` 和 `#and` 也可写成 `#WHERE` 和 `#AND`。
+- 排序指令 `#orderBy` 也可写成 `#orderby` 或 `#ORDERBY`，默认参数名都是 `orderBy`。
+- 绑定参数时，`#para`、`#p`、`#PARA` 和 `#P` 等价。
+
+指令名区分大小写，`#Where` 等未列出的写法无效。
+
+`#where` 和 `#and` 的第二个参数是操作符。操作符须全大写或全小写，单词之间用一个空格，首尾不留空格。
+
+`contains`、`starts with` 和 `ends with` 分别匹配子串、前缀和后缀，生成 `LIKE` 条件。对应的否定形式 `not contains`、`not starts with` 和 `not ends with` 生成 `NOT LIKE` 条件。
+
+```sql
+SELECT * FROM users
+#WHERE(name, 'NOT STARTS WITH', prefix)
+#AND(email, 'NOT ENDS WITH', suffix)
+#ORDERBY(created, id)
+```
+
+当 `prefix` 为 `test`、`suffix` 为 `@example.org` 时，上例会排除用户名以 `test` 开头或邮箱以 `@example.org` 结尾的记录。生成的条件为 `WHERE name NOT LIKE ? AND email NOT LIKE ?`，依次绑定 `test%` 和 `%@example.org`。
+
+整段转换 SQL 大小写时，请保留命名参数的大小写。若传入的 Map 使用 `prefix`，把它改写为 `PREFIX` 会使 `#WHERE` 跳过用户名条件。
 
 ### 事务
 

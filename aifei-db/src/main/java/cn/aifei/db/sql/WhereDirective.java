@@ -25,8 +25,8 @@ import cn.aifei.enjoy.io.Writer;
 import cn.aifei.enjoy.stat.Scope;
 
 /**
- * #where 指令生成 where 查询条件。只有在参数值不为 null 时才生成 sql，消除大量 #if 指令判断代码。
- * 指令内部参数用法与 #and 指令完全一样，请移步 AndDirective 源码查看使用文档。
+ * #where（别名 #WHERE）指令用于开始一组动态查询条件，参数用法与 {@link AndDirective #and} 完全相同。
+ * 参数值为 null 或空字符串时会自动跳过，后续第一个生效的 #and 指令会生成 WHERE。
  *
  * <pre>
  * 例子：

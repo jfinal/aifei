@@ -377,7 +377,7 @@ The `#orderBy` directive handles sorting:
     // The frontend passes an orderBy variable
     {
        name: 'james',
-       orderBy: { field: 'updated', order: 'desc' }
+       orderBy: { field: 'created', order: 'desc' }
     }
 
     // The backend receives and uses the parameters
@@ -395,6 +395,29 @@ The `#orderBy` directive gives sorting a fixed pattern constrained by an allowli
 - No string concatenation is needed
 
 This improves security and lets AI generate sorting logic without constructing complex expressions, making code generation more consistent.
+
+#### SQL Directive Names and Case
+
+- For query conditions, you can write `#where` and `#and` as `#WHERE` and `#AND`.
+- For sorting, `#orderBy`, `#orderby`, and `#ORDERBY` all read the `orderBy` parameter by default.
+- For parameter binding, `#para`, `#p`, `#PARA`, and `#P` are equivalent.
+
+Directive names are case-sensitive. Unlisted spellings such as `#Where` are invalid.
+
+The second argument to `#where` and `#and` is the operator. Use all uppercase or all lowercase, with a single space between words and no leading or trailing spaces.
+
+Aifei generates `LIKE` conditions for `contains`, `starts with`, and `ends with` to match a substring, prefix, or suffix. Their negative forms, `not contains`, `not starts with`, and `not ends with`, generate `NOT LIKE` conditions.
+
+```sql
+SELECT * FROM users
+#WHERE(name, 'NOT STARTS WITH', prefix)
+#AND(email, 'NOT ENDS WITH', suffix)
+#ORDERBY(created, id)
+```
+
+With `prefix` set to `test` and `suffix` set to `@example.org`, this query excludes users whose names start with `test` or whose email addresses end with `@example.org`. Aifei generates `WHERE name NOT LIKE ? AND email NOT LIKE ?` and binds `test%` and `%@example.org` in that order.
+
+Preserve the case of named parameters when changing the case of a SQL block. If the input map uses `prefix`, changing it to `PREFIX` in the query causes `#WHERE` to skip the name filter.
 
 ### Transactions
 

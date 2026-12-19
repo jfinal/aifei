@@ -59,14 +59,22 @@ public class SqlKit {
 
         engine.addDirective("sql", SqlDirective.class, false);
 
-        // 新增三条指令 #where、#and、#orderBy
+        // 添加 #where、#and、#orderBy 及其大小写别名指令
         engine.addDirective("where", WhereDirective.class, true);
         engine.addDirective("and", AndDirective.class, true);
         engine.addDirective("orderBy", OrderByDirective.class, true);
 
-        // 建议使用 #where、#and 替代 #para、#p 指令
+        engine.addDirective("WHERE", WhereDirective.class, true);
+        engine.addDirective("AND", AndDirective.class, true);
+        engine.addDirective("ORDERBY", OrderByDirective.class, true);
+        engine.addDirective("orderby", OrderByDirective.class, true);
+
+        // 添加 #para、#p 及其大写别名指令
         engine.addDirective("para", ParaDirective.class, true);
-        engine.addDirective("p", ParaDirective.class, true);        // 配置 #para 指令的别名指令 #p，不建议使用，在此仅为兼容 3.0 版本
+        engine.addDirective("p", ParaDirective.class, true);        // 添加 #para 别名指令 #p
+
+        engine.addDirective("PARA", ParaDirective.class, true);
+        engine.addDirective("P", ParaDirective.class, true);
     }
 
     public Engine getEngine() {

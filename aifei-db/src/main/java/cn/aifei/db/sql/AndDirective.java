@@ -25,9 +25,10 @@ import cn.aifei.enjoy.io.Writer;
 import cn.aifei.enjoy.stat.Scope;
 
 /**
- * #and 指令生成 and 查询条件。只有在参数值不为 null 时才生成 sql，消除大量 #if 指令判断代码。
+ * #and（别名 #AND）指令生成 and 查询条件。与 #where 搭配时，首个生效的条件使用 WHERE，后续条件使用 AND。
+ * 参数值为 null 或空字符串时会自动跳过，无需额外的 #if 判断。
  *
- * <pre>
+ * <pre>{@code
  * 一、用法
  *  1: 格式 #and(field, operator, para)
  *
@@ -38,16 +39,19 @@ import cn.aifei.enjoy.stat.Scope;
  *     由于 field 这部分会原样生成到 sql ，所以用法更灵活，例如：
  *        #and('id - 1', '>', 100) 将生成 and id - 1 > 100 这样合法的 sql
  *
- *  3: operator 为操作符。必须是字符串常量
+ *  3: operator 为操作符。必须是字符串常量，操作符前后不能有空格
  *        #and(id, '=', id)
  *
- *     针对 like、not like 添加的扩展操作符:
- *        contains    等价于 like '%' + value + '%'
- *        notContains 等价于 not like '%' + value + '%'
- *        startsWith  等价于 like value + '%'
- *        endsWith    等价于 like '%' + value
+ *     操作符支持全大写或全小写，单词之间用一个空格。例如 'STARTS WITH' 和 'starts with' 等价。
  *
- *     注意：所有操作符仅支持全部大写或全部小写字母（notContains、startsWith、endsWith 除外），且前后不能有空格。
+ *     扩展操作符生成的 SQL 和绑定参数（以参数值 abc 为例）：
+ *        操作符             SQL          绑定参数
+ *        contains           LIKE ?       %abc%
+ *        not contains       NOT LIKE ?   %abc%
+ *        starts with        LIKE ?       abc%
+ *        not starts with    NOT LIKE ?   abc%
+ *        ends with          LIKE ?       %abc
+ *        not ends with      NOT LIKE ?   %abc
  *
  *  4: para 为查询条件项的参数值，para 将生成对应的问号占位符，且参数值会添加到 SqlPara 供 JDBC 使用
  *
@@ -65,7 +69,7 @@ import cn.aifei.enjoy.stat.Scope;
  *
  *  2: 搭配 where 字符串使用
  *        select * from girl where age > 18 #and(weight, '<', weight)
- * </pre>
+ * }</pre>
  */
 public class AndDirective extends Directive {
 

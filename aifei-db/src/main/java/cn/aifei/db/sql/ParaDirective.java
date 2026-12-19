@@ -31,9 +31,9 @@ import java.lang.reflect.Array;
 import java.util.Collection;
 
 /**
- * #para 指令用于在 enjoy sql 模板中根据参数名或参数位置生成问号占位以及查询参数
+ * #para 指令根据参数名或参数位置生成问号占位符和查询参数。别名为 #p、#PARA、#P。
  *
- * <pre>
+ * <pre>{@code
  * 一、参数为 int 型数字常量的用法
  *     String sql = "select * from user where id > #para(0) and id < #para(1)";
  *     Db.sql(sql, 10, 100).find();
@@ -47,7 +47,7 @@ import java.util.Collection;
  *
  *     该用法会在 #para(nickName) 与 #para(age) 处生成问号占位字符，并将参数 "prettyGirl"、18 放入参数列表中
  *
- * 三：使用外部模板文件存放 enjoy sql 模板内容
+ * 三、使用外部模板文件存放 enjoy sql 模板内容
  *     ### 以下内容放在外部模板文件中
  *     #sql("find")
  *        select * from user where id = #para(0)
@@ -58,7 +58,7 @@ import java.util.Collection;
  *
  *     注意：使用外部模板文件，必须使用 #sql(sqlId) #end 将 sql 内容包裹起来
  *
- * 三、支持 like、in 子句
+ * 四、支持 like、in 子句
  *    ### 一般用法，第二个参数传入 "like"、"in" 参数即可
  *    select * from t where title like #para(title, "like")
  *    select * from t where title in #para(title, "in")
@@ -76,7 +76,7 @@ import java.util.Collection;
  *    Integer[] idArray = {1, 2, 3};
  *    Db.sqlById("findByIdArray", (Object)idArray).find();
  *
- * </pre>
+ * }</pre>
  */
 public class ParaDirective extends Directive {
 

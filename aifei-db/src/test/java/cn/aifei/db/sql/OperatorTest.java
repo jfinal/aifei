@@ -33,8 +33,6 @@ public class OperatorTest {
         assertSame(Operator.IN, Operator.of("in"));
         assertSame(Operator.LIKE, Operator.of("LIKE"));
         assertSame(Operator.LIKE, Operator.of("like"));
-        assertSame(Operator.NOT_CONTAINS, Operator.of("notContains"));
-        assertSame(Operator.NOT_CONTAINS, Operator.of("notcontains"));
 
         assertNull(Operator.of(" IN"));
         assertNull(Operator.of("In"));
@@ -43,11 +41,41 @@ public class OperatorTest {
     }
 
     @Test
+    public void ofAcceptsUpperAndLowerCaseLikeExtensions() {
+        assertSame(Operator.CONTAINS, Operator.of("CONTAINS"));
+        assertSame(Operator.CONTAINS, Operator.of("contains"));
+        assertSame(Operator.NOT_CONTAINS, Operator.of("NOT CONTAINS"));
+        assertSame(Operator.NOT_CONTAINS, Operator.of("not contains"));
+        assertSame(Operator.STARTS_WITH, Operator.of("STARTS WITH"));
+        assertSame(Operator.STARTS_WITH, Operator.of("starts with"));
+        assertSame(Operator.NOT_STARTS_WITH, Operator.of("NOT STARTS WITH"));
+        assertSame(Operator.NOT_STARTS_WITH, Operator.of("not starts with"));
+        assertSame(Operator.ENDS_WITH, Operator.of("ENDS WITH"));
+        assertSame(Operator.ENDS_WITH, Operator.of("ends with"));
+        assertSame(Operator.NOT_ENDS_WITH, Operator.of("NOT ENDS WITH"));
+        assertSame(Operator.NOT_ENDS_WITH, Operator.of("not ends with"));
+    }
+
+    @Test
+    public void ofRequiresExactCaseAndSpacing() {
+        assertNull(Operator.of("notContains"));
+        assertNull(Operator.of("STARTSWITH"));
+        assertNull(Operator.of("endswith"));
+        assertNull(Operator.of("Starts With"));
+        assertNull(Operator.of("NOT  CONTAINS"));
+        assertNull(Operator.of("not starts  with"));
+        assertNull(Operator.of("NOT ends WITH"));
+        assertNull(Operator.of("CONTAINS "));
+    }
+
+    @Test
     public void likeOperatorsWrapValuesAccordingToTheirMode() {
         assertEquals("value", Operator.EQUAL.toLikeValue("value"));
         assertEquals("%value%", Operator.LIKE.toLikeValue("value"));
         assertEquals("%value%", Operator.CONTAINS.toLikeValue("value"));
         assertEquals("value%", Operator.STARTS_WITH.toLikeValue("value"));
+        assertEquals("value%", Operator.NOT_STARTS_WITH.toLikeValue("value"));
         assertEquals("%value", Operator.ENDS_WITH.toLikeValue("value"));
+        assertEquals("%value", Operator.NOT_ENDS_WITH.toLikeValue("value"));
     }
 }

@@ -31,7 +31,7 @@ import java.lang.reflect.Array;
 import java.util.*;
 
 /**
- * #orderBy() 指令生成 order by 子句
+ * #orderBy 指令生成 ORDER BY 子句。别名 #orderby、#ORDERBY 使用相同的默认参数名 orderBy。
  *
  * <pre>
  * 设计：
@@ -51,7 +51,7 @@ import java.util.*;
  *             {field: 'age', order: 'asc'}
  *         ]
  *
- *   4: 后端 #order 指令使用白名单指定可排序的字段名，防止 sql 注入
+ *   4: 后端 #orderBy 指令使用白名单指定可排序的字段名，防止 sql 注入
  *         #orderBy(updated, age)
  *      以上参数名 updated、age 为可进行排序的白名单
  *

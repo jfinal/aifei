@@ -219,7 +219,9 @@ public class Condition {
             case CONTAINS:
             case NOT_CONTAINS:
             case STARTS_WITH:
+            case NOT_STARTS_WITH:
             case ENDS_WITH:
+            case NOT_ENDS_WITH:
                 generateConditionHead(writer, firstCondition);
                 write(writer, " ?");
                 Object likeValue = operator.toLikeValue(value);
