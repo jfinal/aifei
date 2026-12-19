@@ -16,7 +16,6 @@
 
 package cn.aifei.db.sql;
 
-import cn.aifei.db.core.SqlPara;
 import cn.aifei.enjoy.Directive;
 import cn.aifei.enjoy.Env;
 import cn.aifei.enjoy.TemplateException;
@@ -129,12 +128,8 @@ public class OrderByDirective extends Directive {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public void exec(Env env, Scope scope, Writer writer) {
-        SqlPara sqlPara = (SqlPara) scope.get(SqlKit.SQL_PARA_KEY);
-        if (sqlPara == null) {
-            throw new TemplateException("#orderBy() must be used with sql(String, Map) or sqlById(String, Map)", location);
-        }
+        SqlContext.require(scope, "#orderBy", location);
 
         Object orderBy = scope.get(paraName);
         // 排序参数未传递不生成 order by 语句
@@ -144,7 +139,7 @@ public class OrderByDirective extends Directive {
 
         // 单字段排序
         if (orderBy instanceof Map) {
-            Map<Object, Object> orderByMap = (Map<Object, Object>) orderBy;
+            Map<?, ?> orderByMap = (Map<?, ?>) orderBy;
             if (!orderByMap.isEmpty()) {
                 generateOrderByItem(orderByMap, writer, true);
             }
@@ -152,28 +147,24 @@ public class OrderByDirective extends Directive {
         }
 
         // 多字段排序
-        List<Map<Object, Object>> list = toOrderByItemList(orderBy);
-        if (!list.isEmpty()) {
-            boolean first = true;
-            for (Map<Object, Object> map : list) {
-                generateOrderByItem(map, writer, first);
-                first = false;
-            }
+        boolean first = true;
+        for (Map<?, ?> map : toOrderByItemList(orderBy)) {
+            generateOrderByItem(map, writer, first);
+            first = false;
         }
     }
 
-    @SuppressWarnings("unchecked")
-    List<Map<Object, Object>> toOrderByItemList(Object orderBy) {
+    List<Map<?, ?>> toOrderByItemList(Object orderBy) {
         if (orderBy instanceof Collection) {
             Collection<?> c = (Collection<?>) orderBy;
             if (!c.isEmpty()) {
-                List<Map<Object, Object>> ret = new ArrayList<>(c.size());
+                List<Map<?, ?>> ret = new ArrayList<>(c.size());
                 for (Object item : c) {
                     if (item != null) {
                         if (!(item instanceof Map)) {
                             throw new TemplateException("#orderBy() requires Map items, but got: " + item.getClass().getName(), location);
                         }
-                        ret.add((Map<Object, Object>) item);
+                        ret.add((Map<?, ?>) item);
                     }
                 }
                 return ret;
@@ -182,14 +173,14 @@ public class OrderByDirective extends Directive {
         } else if (orderBy.getClass().isArray()) {
             int size = Array.getLength(orderBy);
             if (size > 0) {
-                List<Map<Object, Object>> ret = new ArrayList<>(size);
+                List<Map<?, ?>> ret = new ArrayList<>(size);
                 for (int i = 0; i < size; i++) {
                     Object item = Array.get(orderBy, i);
                     if (item != null) {
                         if (!(item instanceof Map)) {
                             throw new TemplateException("#orderBy() requires Map items, but got: " + item.getClass().getName(), location);
                         }
-                        ret.add((Map<Object, Object>) item);
+                        ret.add((Map<?, ?>) item);
                     }
                 }
                 return ret;
@@ -202,7 +193,7 @@ public class OrderByDirective extends Directive {
         return Collections.emptyList();
     }
 
-    void generateOrderByItem(Map<Object, Object> orderByItem, Writer writer, boolean first) {
+    void generateOrderByItem(Map<?, ?> orderByItem, Writer writer, boolean first) {
         // 检测排序参数 field、order 是否已传递
         Object fieldFromClient = orderByItem.get("field");
         if (fieldFromClient == null) {

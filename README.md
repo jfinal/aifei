@@ -419,6 +419,12 @@ SELECT * FROM users
 
 整段转换 SQL 大小写时，请保留命名参数的大小写。若传入的 Map 使用 `prefix`，把它改写为 `PREFIX` 会使 `#WHERE` 跳过用户名条件。
 
+#### SQL 渲染与参数复用
+
+每次调用 `sql` 或 `sqlById` 都独立记录查询条件和绑定参数。参数 Map 不能为 `null`，可以跨查询复用。内置 SQL 指令不会向 Map 写入渲染状态，模板无需写入变量时也可以传入只读 Map。
+
+原有的 `SqlKit.SQL_PARA_KEY`、`WhereDirective.FIRST_CONDITION_KEY` 和四参数 `Condition.generate` 已移除。
+
 ### 事务
 
 ```

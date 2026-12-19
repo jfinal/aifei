@@ -137,10 +137,7 @@ public class ParaDirective extends Directive {
 
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
-        SqlPara sqlPara = (SqlPara) scope.get(SqlKit.SQL_PARA_KEY);
-        if (sqlPara == null) {
-            throw new TemplateException("#para directive invoked by sql(...)、sqlById(...) method only", location);
-        }
+        SqlPara sqlPara = SqlContext.require(scope, "#para", location).sqlPara;
 
         // 标记 sql 使用了 enjoy 模板引擎。
         // 仅用于 sql(String, Object...) 与 sqlById(String, Object...) 方法，使其同时支持 enjoy sql 与纯 sql。

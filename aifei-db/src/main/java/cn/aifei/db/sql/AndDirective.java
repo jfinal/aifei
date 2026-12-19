@@ -16,10 +16,8 @@
 
 package cn.aifei.db.sql;
 
-import cn.aifei.db.core.SqlPara;
 import cn.aifei.enjoy.Directive;
 import cn.aifei.enjoy.Env;
-import cn.aifei.enjoy.TemplateException;
 import cn.aifei.enjoy.expr.ast.ExprList;
 import cn.aifei.enjoy.io.Writer;
 import cn.aifei.enjoy.stat.Scope;
@@ -81,17 +79,8 @@ public class AndDirective extends Directive {
 
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
-        SqlPara sqlPara = (SqlPara) scope.get(SqlKit.SQL_PARA_KEY);
-        if (sqlPara == null) {
-            throw new TemplateException("#and must be used with sql(String, Map) or sqlById(String, Map)", location);
-        }
-
-        boolean[] firstCondition = (boolean[]) scope.get(WhereDirective.FIRST_CONDITION_KEY);
-        if (firstCondition == null) {
-            // throw new TemplateException("#and 指令前方需要使用 #where 指令", location);
-            firstCondition = new boolean[]{false};  // 支持前方使用 where 字符串而非 #where 指令
-        }
-        condition.generate(scope, writer, firstCondition, sqlPara);
+        SqlContext ctx = SqlContext.require(scope, "#and", location);
+        condition.generate(scope, writer, ctx);
     }
 }
 

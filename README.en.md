@@ -419,6 +419,12 @@ With `prefix` set to `test` and `suffix` set to `@example.org`, this query exclu
 
 Preserve the case of named parameters when changing the case of a SQL block. If the input map uses `prefix`, changing it to `PREFIX` in the query causes `#WHERE` to skip the name filter.
 
+#### Reusing SQL Parameters
+
+Each call to `sql` or `sqlById` tracks its own conditions and bound parameters. The input map must be non-null. Built-in SQL directives keep rendering state out of the map, so you can reuse it across queries or pass a read-only map when the template does not assign variables to it.
+
+This change removes `SqlKit.SQL_PARA_KEY`, `WhereDirective.FIRST_CONDITION_KEY`, and the four-argument `Condition.generate` method.
+
 ### Transactions
 
 ```java

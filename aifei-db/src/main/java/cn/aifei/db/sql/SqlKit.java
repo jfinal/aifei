@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import cn.aifei.db.core.SqlPara;
 import cn.aifei.enjoy.util.StrUtil;
@@ -29,11 +30,9 @@ import cn.aifei.enjoy.Template;
 /**
  * SqlKit
  */
-@SuppressWarnings({"unchecked", "rawtypes"})
 public class SqlKit {
 
     static final String SQL_CACHE_KEY = "_SQL_CACHE_";
-    public static final String SQL_PARA_KEY = "_SQL_PARA_";
     public static final String PARA_ARRAY_KEY = "_PARA_ARRAY_"; // 此参数保持不动，已被用于模板取值 _PARA_ARRAY_[n]
 
     private final String configName;
@@ -202,9 +201,6 @@ public class SqlKit {
         return false;
     }
 
-    // 暂不支持 Enjoy 模板文件热加载，原因是：
-    //   1：通过 Db.sql、Db.sqlId 产生的 enjoy sql 被缓存后，热加载会影响到 Map cache，从而影响到这批 sql
-    //   2：通过 AifeiDb.addSql(...) 添加的 enjoy sql 可能也受影响
     private Template getSqlTemplate(String sqlId) {
         Template template = cache.get(sqlId);
         if (template == null) {    // 此 if 分支，处理起初没有定义，但后续不断追加 sql 的情况
@@ -251,6 +247,23 @@ public class SqlKit {
     //     return template != null ? template.renderToString(data) : null;
     // }
 
+    private SqlPara render(Template template, String sqlId, Map<?, ?> data) {
+        Objects.requireNonNull(data, "SQL parameter map can not be null.");
+
+        SqlPara sqlPara = new SqlPara().setId(sqlId);
+        String sql = template.renderToString(data, (ast, env, scope, writer) -> {
+            scope.getCtrl().setAttachment(new SqlContext(sqlPara));
+            ast.exec(env, scope, writer);
+        });
+        return sqlPara.setSql(sql);
+    }
+
+    private Map<String, Object> paraMap(Object[] paras) {
+        Map<String, Object> data = new HashMap<>();
+        data.put(PARA_ARRAY_KEY, paras);
+        return data;
+    }
+
     /**
      * 通过 sqlId 获取 SqlPara 对象
      * <pre>
@@ -265,18 +278,9 @@ public class SqlKit {
      *       getSqlParaById("sqlId", cond);
      * </pre>
      */
-    public SqlPara getSqlParaById(String sqlId, Map data) {
-        // Template template = cache.get(sqlId);
+    public SqlPara getSqlParaById(String sqlId, Map<?, ?> data) {
         Template template = getSqlTemplate(sqlId);
-        if (template == null) {
-            return null;
-        }
-
-        SqlPara sqlPara = new SqlPara().setId(sqlId);
-        data.put(SQL_PARA_KEY, sqlPara);
-        sqlPara.setSql(template.renderToString(data));
-        data.remove(SQL_PARA_KEY);    // 避免污染传入的 Map
-        return sqlPara;
+        return template != null ? render(template, sqlId, data) : null;
     }
 
     /**
@@ -293,19 +297,7 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlParaById(String sqlId, Object... paras) {
-        // Template template = cache.get(sqlId);
-        Template template = getSqlTemplate(sqlId);
-        if (template == null) {
-            return null;
-        }
-
-        SqlPara sqlPara = new SqlPara().setId(sqlId);
-        Map data = new HashMap();
-        data.put(SQL_PARA_KEY, sqlPara);
-        data.put(PARA_ARRAY_KEY, paras);
-        sqlPara.setSql(template.renderToString(data));
-        // data 为本方法中创建，不会污染用户数据，无需移除 SQL_PARA_KEY、PARA_ARRAY_KEY
-        return sqlPara;
+        return getSqlParaById(sqlId, paraMap(paras));
     }
 
     public java.util.Set<Map.Entry<String, Template>> getSqlMapEntrySet() {
@@ -329,18 +321,14 @@ public class SqlKit {
      * 特别注意：content 参数中不能包含 #sql 指令
      * </pre>
      */
-    public SqlPara getSqlPara(String sqlId, String content, Map data) {
+    public SqlPara getSqlPara(String sqlId, String content, Map<?, ?> data) {
         Template template = cache.get(sqlId);
         if (template == null) {
             template = engine.getTemplateByString(content);
             cache.putIfAbsent(sqlId, template);
         }
 
-        SqlPara sqlPara = new SqlPara().setId(sqlId);
-        data.put(SQL_PARA_KEY, sqlPara);
-        sqlPara.setSql(template.renderToString(data));
-        data.remove(SQL_PARA_KEY);    // 避免污染传入的 Map
-        return sqlPara;
+        return render(template, sqlId, data);
     }
 
     /**
@@ -355,19 +343,7 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlPara(String sqlId, String content, Object... paras) {
-        Template template = cache.get(sqlId);
-        if (template == null) {
-            template = engine.getTemplateByString(content);
-            cache.putIfAbsent(sqlId, template);
-        }
-
-        SqlPara sqlPara = new SqlPara().setId(sqlId);
-        Map data = new HashMap();
-        data.put(SQL_PARA_KEY, sqlPara);
-        data.put(PARA_ARRAY_KEY, paras);
-        sqlPara.setSql(template.renderToString(data));
-        // data 为本方法中创建，不会污染用户数据，无需移除 SQL_PARA_KEY、PARA_ARRAY_KEY
-        return sqlPara;
+        return getSqlPara(sqlId, content, paraMap(paras));
     }
 
     // ------------------------------------------------------------------------------
@@ -375,27 +351,15 @@ public class SqlKit {
     /**
      * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
      */
-    public SqlPara getSqlPara(String sql, Map data) {
-        Template template = engine.getTemplateByString(sql);
-        SqlPara sqlPara = new SqlPara();
-        data.put(SQL_PARA_KEY, sqlPara);
-        sqlPara.setSql(template.renderToString(data));
-        data.remove(SQL_PARA_KEY);    // 避免污染传入的 Map
-        return sqlPara;
+    public SqlPara getSqlPara(String sql, Map<?, ?> data) {
+        return render(engine.getTemplateByString(sql), null, data);
     }
 
     /**
      * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
      */
     public SqlPara getSqlPara(String sql, Object... paras) {
-        Template template = engine.getTemplateByString(sql);
-        SqlPara sqlPara = new SqlPara();
-        Map data = new HashMap();
-        data.put(SQL_PARA_KEY, sqlPara);
-        data.put(PARA_ARRAY_KEY, paras);
-        sqlPara.setSql(template.renderToString(data));
-        // data 为本方法中创建，不会污染用户数据，无需移除 SQL_PARA_KEY、PARA_ARRAY_KEY
-        return sqlPara;
+        return getSqlPara(sql, paraMap(paras));
     }
 }
 

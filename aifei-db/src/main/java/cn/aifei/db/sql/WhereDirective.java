@@ -16,11 +16,9 @@
 
 package cn.aifei.db.sql;
 
-import cn.aifei.db.core.SqlPara;
 import cn.aifei.enjoy.Directive;
 import cn.aifei.enjoy.Env;
-import cn.aifei.enjoy.TemplateException;
-import cn.aifei.enjoy.expr.ast.*;
+import cn.aifei.enjoy.expr.ast.ExprList;
 import cn.aifei.enjoy.io.Writer;
 import cn.aifei.enjoy.stat.Scope;
 
@@ -37,8 +35,6 @@ import cn.aifei.enjoy.stat.Scope;
  */
 public class WhereDirective extends Directive {
 
-    public static final String FIRST_CONDITION_KEY = "_FIRST_CONDITION_";
-
     Condition condition;
 
     public void setExprList(ExprList exprList) {
@@ -47,14 +43,9 @@ public class WhereDirective extends Directive {
 
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
-        SqlPara sqlPara = (SqlPara) scope.get(SqlKit.SQL_PARA_KEY);
-        if (sqlPara == null) {
-            throw new TemplateException("#where must be used with sql(String, Map) or sqlById(String, Map)", location);
-        }
-
-        boolean[] firstCondition = {true};                  // 是否为第一个生成的 condition
-        scope.set(FIRST_CONDITION_KEY, firstCondition);     // 传递给后续 #and(...) 指令使用
-        condition.generate(scope, writer, firstCondition, sqlPara);
+        SqlContext ctx = SqlContext.require(scope, "#where", location);
+        ctx.firstCondition = true;
+        condition.generate(scope, writer, ctx);
     }
 }
 
