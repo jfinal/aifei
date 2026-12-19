@@ -258,7 +258,7 @@ public class SqlKit {
         return sqlPara.setSql(sql);
     }
 
-    private Map<String, Object> paraMap(Object[] paras) {
+    private Map<String, Object> wrap(Object[] paras) {
         Map<String, Object> data = new HashMap<>();
         data.put(PARA_ARRAY_KEY, paras);
         return data;
@@ -297,7 +297,7 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlParaById(String sqlId, Object... paras) {
-        return getSqlParaById(sqlId, paraMap(paras));
+        return getSqlParaById(sqlId, wrap(paras));
     }
 
     public java.util.Set<Map.Entry<String, Template>> getSqlMapEntrySet() {
@@ -343,7 +343,7 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlPara(String sqlId, String content, Object... paras) {
-        return getSqlPara(sqlId, content, paraMap(paras));
+        return getSqlPara(sqlId, content, wrap(paras));
     }
 
     // ------------------------------------------------------------------------------
@@ -359,11 +359,6 @@ public class SqlKit {
      * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
      */
     public SqlPara getSqlPara(String sql, Object... paras) {
-        return getSqlPara(sql, paraMap(paras));
+        return getSqlPara(sql, wrap(paras));
     }
 }
-
-
-
-
-
