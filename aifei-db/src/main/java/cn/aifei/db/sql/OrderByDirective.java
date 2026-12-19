@@ -147,10 +147,13 @@ public class OrderByDirective extends Directive {
         }
 
         // 多字段排序
-        boolean first = true;
-        for (Map<?, ?> map : toOrderByItemList(orderBy)) {
-            generateOrderByItem(map, writer, first);
-            first = false;
+        List<Map<?, ?>> list = toOrderByItemList(orderBy);
+        if (!list.isEmpty()) {
+            boolean first = true;
+            for (Map<?, ?> map : list) {
+                generateOrderByItem(map, writer, first);
+                first = false;
+            }
         }
     }
 
@@ -221,8 +224,4 @@ public class OrderByDirective extends Directive {
         write(writer, order);
     }
 }
-
-
-
-
 
