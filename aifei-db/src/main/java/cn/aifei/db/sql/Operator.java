@@ -74,8 +74,8 @@ enum Operator {
     LIKE("LIKE", "LIKE", LikeMode.LIKE),
     NOT_LIKE("NOT LIKE", "NOT LIKE", LikeMode.LIKE),
 
-    LIKE_RAW("LIKE RAW", "LIKE", LikeMode.RAW),
-    NOT_LIKE_RAW("NOT LIKE RAW", "NOT LIKE", LikeMode.RAW),
+    LIKE_RAW("LIKE RAW", "LIKE", LikeMode.LIKE_RAW),
+    NOT_LIKE_RAW("NOT LIKE RAW", "NOT LIKE", LikeMode.LIKE_RAW),
 
     // 字面量匹配，自动转义参数中的通配符
     CONTAINS("CONTAINS", "LIKE", LikeMode.CONTAINS),
@@ -137,8 +137,8 @@ enum Operator {
 
     /** LIKE 与 NOT LIKE 共享匹配规则，由同一模式决定 SQL 占位符和绑定值 */
     enum LikeMode {
-        RAW         ("",  "",  false),
         LIKE        ("%", "%", false),
+        LIKE_RAW    ("",  "",  false),
         CONTAINS    ("%", "%", true),
         STARTS_WITH ("",  "%", true),
         ENDS_WITH   ("%", "",  true);
@@ -161,12 +161,21 @@ enum Operator {
         }
 
         /**
-         * 包括 RAW 在内，统一让 JDBC 按字符串绑定 LIKE 参数，避免驱动和数据库的隐式转换差异。
-         * 例如 PostgreSQL 不会将整数参数隐式转换为文本，SQLite JDBC 可能将 true 绑定为 1。
+         * 统一调用 {@code value.toString()}，让 JDBC 按字符串绑定 LIKE 匹配模式，
+         * 避免不同驱动和数据库对非字符串参数的隐式转换差异。
+         * 例如，PostgreSQL 不会将整数参数隐式转换为文本进行 LIKE 匹配。
+         * 直接绑定原对象时，H2 可能无法将 {@code StringBuilder} 转为文本，
+         * SQLite JDBC 则可能将 {@code true} 绑定为 {@code 1}，改变匹配结果。
+         *
+         * <p>{@link #LIKE_RAW} 只跳过通配符转义和 {@code %} 拼接，仍需先转成字符串。
+         * 若参数已是字符串，{@link String#toString()} 直接返回原对象，不会复制字符串。
+         *
+         * @param value 条件值，调用方已跳过 {@code null} 和空字符串
+         * @return 用于 JDBC 参数绑定的 LIKE 匹配模式
          */
         String toLikeValue(Object value) {
             String str = value.toString();
-            if (this == RAW) {
+            if (this == LIKE_RAW) {
                 return str;
             }
             if (!literal) {
@@ -178,7 +187,7 @@ enum Operator {
             ret.append(prefix);
             for (int i = 0; i < str.length(); i++) {
                 char c = str.charAt(i);
-                if (c == ESCAPE || c == '%' || c == '_') {
+                if (c == '%' || c == '_' || c == ESCAPE) {
                     ret.append(ESCAPE);
                 }
                 ret.append(c);

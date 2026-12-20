@@ -345,33 +345,46 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 
 统一的调用形式，使模型更容易复用生成结果，减少结构偏差。
 
-查询条件生成指令 #where 与 #and：
+#### 动态查询条件
 
-```
-    // 当 name 为 null 或空字符串时，#where 会跳过这个条件
-    select * from user #where(name, '=', name)
+`#where` 和 `#and` 的参数用法相同。下面的查询按文件名和大小筛选文件。`name` 和 `size_bytes` 是数据库字段，`q` 和 `minSize` 是参数 Map 中的键。
 
-    // 完美替代以往 JFinal 用法
-    select * from user where 1 = 1 #if(name) and name = #para(name) #end
-```
-
-#where 与 #and 指令，将动态 SQL 从“模板拼接”转化为“结构化表达”。
-
-对于 AI 来说，这一变化非常关键：
-
-- 不再需要生成分支结构（if / end）
-- 不再需要维护模板语法一致性
-- 条件表达变为固定函数式结构
-
-从而显著降低生成复杂度，并减少出错概率。
-
-#where 与 #and 指令参数用法完全一样：
-
-```
-    select ... #where(name, 'contains', name) #and(age, '>', age)
+```sql
+SELECT * FROM files
+#where(name, 'contains', q)
+#and(size_bytes, '>=', minSize)
 ```
 
-排序指令 #orderBy：
+`#where` 开始一组条件。参数值为 `null` 或空字符串时，跳过对应条件。首个生效的条件生成 `WHERE`，后续条件生成 `AND`。
+
+- 传入 `q = "a_b"`、`minSize = 1024` 时，生成 `WHERE name LIKE ? ESCAPE '[' AND size_bytes >= ?`。
+- 只传入 `minSize = 1024` 时，`#and` 生成 `WHERE size_bytes >= ?`。
+- 两个参数都不传时，生成 `SELECT * FROM files`。
+
+这样，AI 生成动态查询时，无需为每个可选条件编写 `#if` 分支，也无需用 `WHERE 1 = 1` 占位。已有固定的 `WHERE` 子句时，可以直接在后面使用 `#and`。
+
+#### 字符串匹配
+
+- `like` 和 `like raw` 保留 **SQL 通配符**。`%` 匹配零个或多个字符，`_` 匹配一个字符。`like` 在参数两端加 `%`，`like raw` 原样使用完整模式。
+- `contains`、`starts with` 和 `ends with` 按**字面量**分别匹配子串、前缀和后缀。直接传入原文即可，Aifei 会自动将 `%`、`_` 和 `[` 转义为 `[%`、`[_` 和 `[[`。
+
+假设有四个文件 `axb`、`axb.txt`、`a_b.txt` 和 `log.a_b`。只传入 `q = "a_b"`，替换上例中 `#where` 的操作符，就能看到区别。
+
+| 操作符 | 生成的 SQL | 绑定参数 | 匹配的文件 |
+|---|---|---|---|
+| `like` | `LIKE ?` | `%a_b%` | 全部四个文件 |
+| `like raw` | `LIKE ?` | `a_b` | `axb` |
+| `contains` | `LIKE ? ESCAPE '['` | `%a[_b%` | `a_b.txt`、`log.a_b` |
+| `starts with` | `LIKE ? ESCAPE '['` | `a[_b%` | `a_b.txt` |
+| `ends with` | `LIKE ? ESCAPE '['` | `%a[_b` | `log.a_b` |
+
+这五个操作符的否定形式（如 `not contains`）生成 `NOT LIKE`，转义规则和绑定参数保持不变。
+
+需要自行指定通配符的位置时，用 `like raw`。例如 `#where(name, 'like raw', 'a_b.%')` 匹配 `axb.txt` 和 `a_b.txt`。
+
+以上操作符都将参数值转换为字符串后绑定。大小写是否敏感由数据库决定。
+
+#### 排序指令 `#orderBy`
 
 ```
     // 前端传递 orderBy 变量
@@ -404,36 +417,9 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 
 指令名区分大小写，`#Where` 等未列出的写法无效。
 
-`#where` 和 `#and` 的第二个参数是操作符。操作符须全大写或全小写，单词之间用一个空格，首尾不留空格。
+`#where` 和 `#and` 的第二个参数必须是字符串常量。操作符须全大写或全小写，单词之间用一个空格，首尾不留空格。例如 `'STARTS WITH'` 和 `'starts with'` 等价。
 
-整段转换 SQL 大小写时，请保留命名参数的大小写。若传入的 Map 使用 `prefix`，把它改写为 `PREFIX` 会使 `#WHERE` 跳过用户名条件。
-
-#### 字符串匹配
-
-搜索用户输入的文本时，可以用 `contains`、`starts with` 或 `ends with`。当 `q` 为 `a_b` 时，`#where(name, 'contains', q)` 能匹配 `a_b.txt`，不会匹配 `axb.txt`。需要让 `_` 匹配任意单个字符时，使用 `like` 或 `like raw`。
-
-这五个操作符都会将参数值转换为字符串后绑定。下表以 `a_b` 为例。
-
-| 操作符 | 匹配方式 | 生成的 SQL | 绑定参数 |
-|---|---|---|---|
-| `contains` | 字面量子串 | `LIKE ? ESCAPE '['` | `%a[_b%` |
-| `starts with` | 字面量前缀 | `LIKE ? ESCAPE '['` | `a[_b%` |
-| `ends with` | 字面量后缀 | `LIKE ? ESCAPE '['` | `%a[_b` |
-| `like` | 保留通配符，两端加 `%` | `LIKE ?` | `%a_b%` |
-| `like raw` | 原样绑定完整的 SQL 匹配模式 | `LIKE ?` | `a_b` |
-
-字面量匹配会自动将输入中的 `[`、`%`、`_` 分别转义为 `[[`、`[%`、`[_`，无需预先转义。大小写是否敏感由数据库决定。原先在这三个操作符中使用通配符的查询可改用 `like raw` 并传入完整模式。例如，`#where(name, 'like raw', '张_')` 匹配姓张且姓名恰好为两个字符的人。
-
-否定形式 `not contains`、`not starts with`、`not ends with`、`not like` 和 `not like raw` 生成 `NOT LIKE`，转义规则和绑定参数保持不变。
-
-```sql
-SELECT * FROM users
-#WHERE(name, 'NOT STARTS WITH', prefix)
-#AND(email, 'NOT ENDS WITH', suffix)
-#ORDERBY(created, id)
-```
-
-当 `prefix` 为 `test_`、`suffix` 为 `@example.org` 时，上例会排除用户名以 `test_` 开头或邮箱以 `@example.org` 结尾的记录。生成的条件为 `WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['`，依次绑定 `test[_%` 和 `%@example.org`。
+命名参数须保留原来的大小写。例如 `#WHERE(name, 'STARTS WITH', q)` 读取 Map 中的 `q`，写成 `Q` 会读取另一个键。
 
 #### SQL 参数绑定与复用
 

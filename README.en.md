@@ -345,33 +345,46 @@ More examples:
 
 A uniform call structure makes it easier for models to reuse generated code and reduces structural inconsistencies.
 
-The `#where` and `#and` directives generate query conditions:
+#### Dynamic Query Conditions
+
+The `#where` and `#and` directives take the same arguments. This query filters files by name and size. The columns are `name` and `size_bytes`, and the corresponding keys in the parameter map are `q` and `minSize`.
 
 ```sql
-    // #where skips this condition when name is null or an empty string
-    select * from user #where(name, '=', name)
-
-    // Replaces the previous JFinal approach shown below
-    select * from user where 1 = 1 #if(name) and name = #para(name) #end
+SELECT * FROM files
+#where(name, 'contains', q)
+#and(size_bytes, '>=', minSize)
 ```
 
-The `#where` and `#and` directives turn dynamic SQL from template concatenation into structured expressions.
+`#where` starts a group of conditions. Aifei skips conditions whose value is `null` or an empty string. The first active condition generates `WHERE` and each subsequent one generates `AND`.
 
-For AI, this is a significant change:
+- With `q = "a_b"` and `minSize = 1024`, Aifei generates `WHERE name LIKE ? ESCAPE '[' AND size_bytes >= ?`.
+- With only `minSize = 1024`, `#and` generates `WHERE size_bytes >= ?`.
+- With neither parameter, Aifei generates `SELECT * FROM files`.
 
-- No need to generate branching structures (`if` / `end`)
-- No need to maintain template syntax consistency
-- Conditions follow a fixed, function-like structure
+This lets AI generate dynamic queries without writing an `#if` branch for each optional condition or adding `WHERE 1 = 1`. If the query already has a fixed `WHERE` clause, you can append `#and` directly.
 
-This significantly reduces generation complexity and the likelihood of errors.
+#### String Matching
 
-The `#where` and `#and` directives accept parameters in exactly the same way:
+- `like` and `like raw` preserve **SQL wildcards**. `%` matches zero or more characters and `_` matches one character. `like` adds `%` at both ends. `like raw` uses the full pattern as supplied.
+- `contains`, `starts with`, and `ends with` match a **literal** substring, prefix, or suffix. Pass the original text. Aifei automatically escapes `%`, `_`, and `[` as `[%`, `[_`, and `[[`, respectively.
 
-```sql
-    select ... #where(name, 'contains', name) #and(age, '>', age)
-```
+Suppose the table contains four files named `axb`, `axb.txt`, `a_b.txt`, and `log.a_b`. Pass only `q = "a_b"` and change the operator in `#where` to see which files match.
 
-The `#orderBy` directive handles sorting:
+| Operator | Generated SQL | Bound value | Matching files |
+|---|---|---|---|
+| `like` | `LIKE ?` | `%a_b%` | All four files |
+| `like raw` | `LIKE ?` | `a_b` | `axb` |
+| `contains` | `LIKE ? ESCAPE '['` | `%a[_b%` | `a_b.txt`, `log.a_b` |
+| `starts with` | `LIKE ? ESCAPE '['` | `a[_b%` | `a_b.txt` |
+| `ends with` | `LIKE ? ESCAPE '['` | `%a[_b` | `log.a_b` |
+
+The negated forms of all five operators, such as `not contains`, generate `NOT LIKE` with the same escaping rules and bound values.
+
+Use `like raw` to control exactly where wildcards appear. For example, `#where(name, 'like raw', 'a_b.%')` matches `axb.txt` and `a_b.txt`.
+
+All these operators convert the input to a string before binding it. The database determines case sensitivity.
+
+#### Sorting with `#orderBy`
 
 ```
     // The frontend passes an orderBy variable
@@ -404,36 +417,9 @@ This improves security and lets AI generate sorting logic without constructing c
 
 Directive names are case-sensitive. Unlisted spellings such as `#Where` are invalid.
 
-The second argument to `#where` and `#and` is the operator. Use all uppercase or all lowercase, with a single space between words and no leading or trailing spaces.
+The second argument to `#where` and `#and` must be a string literal. Write the operator in all uppercase or all lowercase, with a single space between words and no leading or trailing spaces. For example, `'STARTS WITH'` and `'starts with'` are equivalent.
 
-Preserve the case of named parameters when changing the case of a SQL block. If the input map uses `prefix`, changing it to `PREFIX` in the query causes `#WHERE` to skip the name filter.
-
-#### String Matching
-
-Use `contains`, `starts with`, or `ends with` to search for text as entered. When `q` is `a_b`, `#where(name, 'contains', q)` matches `a_b.txt` and excludes `axb.txt`. To let `_` match any single character, use `like` or `like raw`.
-
-All five operators convert the value to a string before binding it. The table shows the results for `a_b`.
-
-| Operator | Matching rule | Generated SQL | Bound value |
-|---|---|---|---|
-| `contains` | Literal substring | `LIKE ? ESCAPE '['` | `%a[_b%` |
-| `starts with` | Literal prefix | `LIKE ? ESCAPE '['` | `a[_b%` |
-| `ends with` | Literal suffix | `LIKE ? ESCAPE '['` | `%a[_b` |
-| `like` | Keep wildcards and add `%` at both ends | `LIKE ?` | `%a_b%` |
-| `like raw` | Bind the complete SQL pattern unchanged | `LIKE ?` | `a_b` |
-
-For literal matches, pass the original text. Aifei automatically escapes `[`, `%`, and `_` as `[[`, `[%`, and `[_`, respectively. The database determines case sensitivity. If an existing query used wildcards with any of the three literal operators, use `like raw` with the full pattern. For example, `#where(name, 'like raw', 'A_')` matches two-character names starting with `A`.
-
-The negative forms `not contains`, `not starts with`, `not ends with`, `not like`, and `not like raw` generate `NOT LIKE` with the same escaping rules and bound values.
-
-```sql
-SELECT * FROM users
-#WHERE(name, 'NOT STARTS WITH', prefix)
-#AND(email, 'NOT ENDS WITH', suffix)
-#ORDERBY(created, id)
-```
-
-With `prefix` set to `test_` and `suffix` set to `@example.org`, this query excludes users whose names start with `test_` or whose email addresses end with `@example.org`. Aifei generates `WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['` and binds `test[_%` and `%@example.org` in that order.
+Preserve the case of named parameters. For example, `#WHERE(name, 'STARTS WITH', q)` reads `q` from the map. Changing it to `Q` selects a different key.
 
 #### Binding and Reusing SQL Parameters
 

@@ -43,13 +43,15 @@ import cn.aifei.enjoy.stat.Scope;
  *     操作符支持全大写或全小写，单词之间用一个空格。例如 'STARTS WITH' 和 'starts with' 等价。
  *
  *     like 和 like raw 保留 SQL 通配符。contains、starts with、ends with 按字面量匹配，
- *     自动转义参数中的 %、_ 和 [。以参数值 a_b 为例：
- *        操作符             SQL                  绑定参数
- *        like               LIKE ?               %a_b%
- *        like raw           LIKE ?               a_b
- *        contains           LIKE ? ESCAPE '['    %a[_b%
- *        starts with        LIKE ? ESCAPE '['    a[_b%
- *        ends with          LIKE ? ESCAPE '['    %a[_b
+ *     自动转义参数中的 %、_ 和 [。
+ *
+ *     假设有四个文件 axb、axb.txt、a_b.txt 和 log.a_b。用参数值 a_b 匹配文件名，结果如下。
+ *        操作符             生成的 SQL           绑定参数    匹配的文件
+ *        like               LIKE ?               %a_b%       全部四个文件
+ *        like raw           LIKE ?               a_b         axb
+ *        contains           LIKE ? ESCAPE '['    %a[_b%      a_b.txt、log.a_b
+ *        starts with        LIKE ? ESCAPE '['    a[_b%       a_b.txt
+ *        ends with          LIKE ? ESCAPE '['    %a[_b       log.a_b
  *
  *     否定形式（如 not contains）生成 NOT LIKE，转义规则和绑定参数保持不变。
  *

@@ -87,8 +87,8 @@ public class OperatorTest {
 
     @Test
     public void likeModesConvertNonStringValuesToText() {
-        assertEquals("AB%", LikeMode.RAW.toLikeValue(new StringBuilder("AB%")));
-        assertEquals("true", LikeMode.RAW.toLikeValue(true));
+        assertEquals("AB%", LikeMode.LIKE_RAW.toLikeValue(new StringBuilder("AB%")));
+        assertEquals("true", LikeMode.LIKE_RAW.toLikeValue(true));
         assertEquals("%123%", LikeMode.LIKE.toLikeValue(123));
         assertEquals("%AB[%%", LikeMode.CONTAINS.toLikeValue(new StringBuilder("AB%")));
     }
@@ -96,7 +96,7 @@ public class OperatorTest {
     @Test
     public void onlyLiteralModesEscapeTheInputBeforeAddingWildcards() {
         String input = "a_b%[x]";
-        assertSame(input, LikeMode.RAW.toLikeValue(input));
+        assertSame(input, LikeMode.LIKE_RAW.toLikeValue(input));
         assertEquals("%a_b%[x]%", LikeMode.LIKE.toLikeValue(input));
         assertEquals("%a[_b[%[[x]%", LikeMode.CONTAINS.toLikeValue(input));
         assertEquals("a[_b[%[[x]%", LikeMode.STARTS_WITH.toLikeValue(input));
