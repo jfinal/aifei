@@ -16,34 +16,64 @@
 
 package cn.aifei.db.sql;
 
+import cn.aifei.db.core.Dao;
+import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.SqlPara;
+import cn.aifei.db.ext.NullDataSource;
 import cn.aifei.db.util.Kv;
 import cn.aifei.enjoy.Template;
 import cn.aifei.enjoy.TemplateException;
 import cn.aifei.enjoy.source.StringSource;
+import cn.aifei.log.Log;
+import cn.aifei.log.LogFactory;
+import cn.aifei.log.LogKit;
+import org.junit.AfterClass;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class SqlKitTest {
 
-    private final SqlKit sqlKit = new SqlKit("test");
+    private static LogFactory originalLogFactory;
+
+    @BeforeClass
+    public static void installNoOpLogFactory() {
+        originalLogFactory = LogKit.get().getLogFactory();
+        ClassLoader loader = SqlKitTest.class.getClassLoader();
+        Log log = (Log) Proxy.newProxyInstance(loader, new Class<?>[]{Log.class},
+                (proxy, method, args) -> method.getReturnType() == boolean.class ? false : null);
+        LogKit.get().setLogFactory((LogFactory) Proxy.newProxyInstance(loader, new Class<?>[]{LogFactory.class},
+                (proxy, method, args) -> log));
+    }
+
+    @AfterClass
+    public static void restoreLogFactory() {
+        LogKit.get().setLogFactory(originalLogFactory);
+    }
+
+    private final Dao dao = new Dao(new DbConfig("test", NullDataSource.instance));
+    private final SqlKit sqlKit = dao.config().getSqlKit();
 
     @Test
-    public void nullMapIsRejectedByAllRenderPaths() {
+    public void nullMapIsRejectedBeforeTemplateLookupOrParsing() {
         String sql = "UPDATE users SET enabled = 0 #where(id, '=', id)";
         Map<?, ?> data = null;
         sqlKit.addSql("disable", sql);
 
         NullPointerException error = assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara(sql, data));
         assertEquals("SQL parameter map can not be null.", error.getMessage());
+        assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara("#if(", data));
         assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara("update", sql, data));
+        assertNull(sqlKit.getSqlParaById("update"));
         assertThrows(NullPointerException.class, () -> sqlKit.getSqlParaById("disable", data));
     }
 
@@ -88,17 +118,133 @@ public class SqlKitTest {
     }
 
     @Test
-    public void positionalParametersRemainAvailableToDirectivesAndExpressions() {
-        String sql = "SELECT * FROM users WHERE id = #P(1) AND age > #para(_PARA_ARRAY_[0])";
+    public void plainSqlBindsOriginalArgumentsOnEveryRenderPath() {
+        String sql = "SELECT * FROM users WHERE id = ? AND name = ? /* ? */";
+        SqlPara direct = sqlKit.getSqlPara(sql, 1, "Alice");
+        SqlPara cached = sqlKit.getSqlPara("plain", sql, 2, "Bob");
+        SqlPara byId = sqlKit.getSqlParaById("plain", 3, null);
+
+        assertEquals(sql, direct.getSql());
+        assertEquals(Arrays.asList(1, "Alice"), direct.getPara());
+        assertEquals(Arrays.asList(2, "Bob"), cached.getPara());
+        assertEquals(Arrays.asList(3, null), byId.getPara());
+        assertEquals("plain", byId.getId());
+    }
+
+    @Test
+    public void stringArgumentsBindAsValuesInPlainSqlAndTemplates() {
+        String sql = "SELECT * FROM users WHERE name = ?";
+        SqlPara plain = dao.sql(sql, "Alice").sqlPara();
+        SqlPara direct = sqlKit.getSqlPara(sql, new Object[]{"Alice"});
+        SqlPara template = dao.sql("SELECT * FROM users WHERE name = #para(0)", "Alice").sqlPara();
+
+        assertEquals(sql, direct.getSql());
+        assertEquals(sql, template.getSql());
+        assertEquals(Collections.singletonList("Alice"), plain.getPara());
+        assertEquals(plain.getPara(), direct.getPara());
+        assertEquals(plain.getPara(), template.getPara());
+    }
+
+    @Test
+    public void positionalParametersFollowDirectiveOrderAndMayBeRepeated() {
+        String sql = "SELECT * FROM users WHERE id = #P(1) AND age > #para(0) AND owner = #p(1)";
         SqlPara direct = sqlKit.getSqlPara(sql, 18, 1);
         SqlPara cached = sqlKit.getSqlPara("users", sql, 20, 2);
         SqlPara byId = sqlKit.getSqlParaById("users", 22, 3);
 
-        assertEquals("SELECT * FROM users WHERE id = ? AND age > ?", direct.getSql());
-        assertEquals(Arrays.asList(1, 18), direct.getPara());
-        assertEquals(Arrays.asList(2, 20), cached.getPara());
-        assertEquals(Arrays.asList(3, 22), byId.getPara());
-        assertTrue(byId.isEnjoySql());
+        assertEquals("SELECT * FROM users WHERE id = ? AND age > ? AND owner = ?", direct.getSql());
+        assertEquals(Arrays.asList(1, 18, 1), direct.getPara());
+        assertEquals(Arrays.asList(2, 20, 2), cached.getPara());
+        assertEquals(Arrays.asList(3, 22, 3), byId.getPara());
+    }
+
+    @Test
+    public void registeringSqlDefersBindingUntilExecution() {
+        sqlKit.addSql("users", "SELECT * FROM users WHERE id IN #para(0, 'in') AND name LIKE #para(1, 'like')");
+        SqlPara result = sqlKit.getSqlParaById("users", Arrays.asList(1, 2), "abc");
+
+        assertEquals("SELECT * FROM users WHERE id IN (?, ?) AND name LIKE ?", result.getSql());
+        assertEquals(Arrays.asList(1, 2, "%abc%"), result.getPara());
+    }
+
+    @Test
+    public void namedBindingsUseOnlyTheMapForTheCurrentCall() {
+        sqlKit.addSql("byName", "SELECT * FROM users #if(name)WHERE name = #para(name)#end");
+        SqlPara filtered = dao.sqlById("byName", Collections.singletonMap("name", "Alice")).sqlPara();
+        SqlPara all = dao.sqlById("byName", Collections.emptyMap()).sqlPara();
+
+        assertEquals("SELECT * FROM users WHERE name = ?", filtered.getSql());
+        assertEquals(Collections.singletonList("Alice"), filtered.getPara());
+        assertEquals("SELECT * FROM users", all.getSql().trim());
+        assertEquals(0, all.getParaArray().length);
+    }
+
+    @Test
+    public void positionalParametersAreIndependentOfTemplateVariables() {
+        String sql = "#set(_PARA_ARRAY_ = [99]) SELECT #para(0)";
+        assertEquals(Collections.singletonList(7), sqlKit.getSqlPara(sql, 7).getPara());
+
+        Map<String, Object[]> data = Collections.singletonMap("_PARA_ARRAY_", new Object[]{99});
+        assertThrows(TemplateException.class, () -> sqlKit.getSqlPara("SELECT #para(0)", data));
+        assertThrows(TemplateException.class, () -> sqlKit.getSqlPara("SELECT #para(1)", 7));
+    }
+
+    @Test
+    public void functionsAndLoopsShareOnlyTheCurrentCallsArguments() {
+        String sql = "#define byId()#para(1)#end\n"
+                + "SELECT #@byId() #for(i : [1, 2]), #p(0)#end";
+        SqlPara first = sqlKit.getSqlPara("repeat", sql, 7, 8);
+        SqlPara second = sqlKit.getSqlParaById("repeat", 9, 10);
+
+        assertEquals(Arrays.asList(8, 7, 7), first.getPara());
+        assertEquals(Arrays.asList(10, 9, 9), second.getPara());
+    }
+
+    @Test
+    public void skippedPositionalBranchPreservesConditionBindingsAcrossDaoCalls() {
+        String sql = "SELECT * FROM users #where(state, '=', 1) #if(filter.byId)AND id = #para(0)#end";
+        Kv filter = Kv.of("byId", false);
+        sqlKit.getEngine().addSharedObject("filter", filter);
+
+        SqlPara direct = dao.sql(sql, 0).sqlPara();
+        SqlPara cached = dao.sql("|users| " + sql, 0).sqlPara();
+        SqlPara byId = dao.sqlById("users", 0).sqlPara();
+        filter.set("byId", true);
+        SqlPara enabled = dao.sql("|users|", 3).sqlPara();
+
+        assertEquals("SELECT * FROM users WHERE state = ?", direct.getSql().trim());
+        assertEquals(Collections.singletonList(1), direct.getPara());
+        assertEquals(direct.getPara(), cached.getPara());
+        assertEquals(direct.getPara(), byId.getPara());
+        assertEquals("SELECT * FROM users WHERE state = ? AND id = ?", enabled.getSql().trim());
+        assertEquals(Arrays.asList(1, 3), enabled.getPara());
+    }
+
+    @Test
+    public void externalSqlUsesTheStructureOfEachSqlBody() {
+        String fileSql = "#sql('plain')SELECT * FROM users WHERE name = ?#end\n"
+                + "#sql('literal')SELECT * FROM users #where(name, 'contains', 'a_b')"
+                + "#if(false) AND name = #para(0)#end#end\n"
+                + "#sql('skipped')SELECT '?' #if(false)WHERE id = #para(0)#end#end";
+        sqlKit.getEngine().setSourceFactory((path, file, encoding) -> new StringSource(fileSql, file));
+        sqlKit.addSqlFile("users.sql");
+        sqlKit.parseSqlFile();
+
+        SqlPara plain = dao.sqlById("plain", "Alice").sqlPara();
+        SqlPara literal = dao.sqlById("literal", "a_b").sqlPara();
+        SqlPara skipped = dao.sqlById("skipped", 3).sqlPara();
+
+        assertEquals(Collections.singletonList("Alice"), plain.getPara());
+        assertEquals("SELECT * FROM users WHERE name LIKE ? ESCAPE '['", literal.getSql());
+        assertEquals(Collections.singletonList("%a[_b%"), literal.getPara());
+        assertEquals("SELECT '?'", skipped.getSql().trim());
+        assertEquals(0, skipped.getParaArray().length);
+    }
+
+    @Test
+    public void templatesNeverFillHandwrittenPlaceholdersFromPositionalArguments() {
+        SqlPara result = dao.sql("SELECT * FROM users WHERE id = ? #orderBy(id)", 3).sqlPara();
+        assertEquals(0, result.getParaArray().length);
     }
 
     @Test
@@ -163,15 +309,55 @@ public class SqlKitTest {
     }
 
     @Test
-    public void negatedPrefixAndSuffixBindPatternsInOrder() {
-        String sql = "SELECT * FROM users #WHERE(name, 'NOT STARTS WITH', prefix) "
-                + "#AND(email, 'NOT ENDS WITH', suffix)";
-        Kv filter = Kv.of("prefix", "test").set("suffix", "@example.org");
+    public void literalOperatorsEscapeOnlyTheirOwnBoundValues() {
+        String sql = "SELECT * FROM users #where(name, 'contains', q) #and(code, 'starts with', q) "
+                + "#and(email, 'ends with', q) #and(nickname, 'like', q) #and(address, 'like raw', q)";
+        Map<String, String> filter = Collections.singletonMap("q", "a_b%[x]");
 
         SqlPara result = sqlKit.getSqlPara(sql, filter);
 
-        assertEquals("SELECT * FROM users WHERE name NOT LIKE ? AND email NOT LIKE ?", result.getSql());
-        assertEquals(Arrays.asList("test%", "%@example.org"), result.getPara());
+        assertEquals("SELECT * FROM users WHERE name LIKE ? ESCAPE '[' AND code LIKE ? ESCAPE '[' "
+                + "AND email LIKE ? ESCAPE '[' AND nickname LIKE ? AND address LIKE ?", result.getSql());
+        assertEquals(Arrays.asList("%a[_b[%[[x]%", "a[_b[%[[x]%", "%a[_b[%[[x]", "%a_b%[x]%", "a_b%[x]"),
+                result.getPara());
+    }
+
+    @Test
+    public void cachedLiteralConditionsKeepTheSameSqlForPlainAndSpecialText() {
+        String sql = "SELECT * FROM users #where(name, 'not contains', q)";
+        SqlPara plain = sqlKit.getSqlPara("exclude", sql, Kv.of("q", "abc"));
+        SqlPara special = sqlKit.getSqlParaById("exclude", Kv.of("q", "[a-z]"));
+
+        assertEquals("SELECT * FROM users WHERE name NOT LIKE ? ESCAPE '['", plain.getSql());
+        assertEquals(plain.getSql(), special.getSql());
+        assertEquals(Collections.singletonList("%abc%"), plain.getPara());
+        assertEquals(Collections.singletonList("%[[a-z]%"), special.getPara());
+    }
+
+    @Test
+    public void negatedPrefixAndSuffixBindPatternsInOrder() {
+        String sql = "SELECT * FROM users #WHERE(name, 'NOT STARTS WITH', prefix) "
+                + "#AND(email, 'NOT ENDS WITH', suffix)";
+        Kv filter = Kv.of("prefix", "test_").set("suffix", "100%");
+
+        SqlPara result = sqlKit.getSqlPara(sql, filter);
+
+        assertEquals("SELECT * FROM users WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['",
+                result.getSql());
+        assertEquals(Arrays.asList("test[_%", "%100[%"), result.getPara());
+    }
+
+    @Test
+    public void skippedLiteralConditionsLeaveNoEscapeClauseBeforeWhere() {
+        String sql = "SELECT * FROM users #where(name, 'contains', q) #and(code, 'not contains', excluded) "
+                + "#and(state, '=', state) #and(email, 'ends with', suffix)";
+        Kv filter = Kv.of("q", null).set("excluded", "").set("state", 1).set("suffix", "@example.org");
+
+        SqlPara result = sqlKit.getSqlPara(sql, filter);
+
+        assertEquals("SELECT * FROM users WHERE state = ? AND email LIKE ? ESCAPE '['",
+                result.getSql().replaceAll("\\s+", " "));
+        assertEquals(Arrays.asList(1, "%@example.org"), result.getPara());
     }
 
     @Test

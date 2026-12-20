@@ -16,6 +16,7 @@
 
 package cn.aifei.db.sql;
 
+import cn.aifei.db.sql.Operator.LikeMode;
 import cn.aifei.enjoy.TemplateException;
 import cn.aifei.enjoy.expr.ast.Const;
 import cn.aifei.enjoy.expr.ast.Expr;
@@ -86,7 +87,7 @@ import java.util.List;
  *
  * 二、Condition 是否生成 sql 的策略：
  *
- *  1: 需要参数值的操作符，如 =、!=、>、>= 等操作符，在参数值为 null 时不生成 sql。例如：
+ *  1: 需要参数值的操作符，如 =、!=、>、>= 等操作符，在参数值为 null 或空字符串时不生成 sql。例如：
  *        filter: {
  *           nickname: null,
  *           age: null
@@ -195,9 +196,17 @@ public class Condition {
             return;
         }
 
-        // 其它所有操作符在 value 为 null 时不生成 sql
+        // 跳过整个条件，包括字面量匹配的 ESCAPE 子句
         Object value = para.eval(scope);
         if (value == null || (value instanceof String && ((String) value).isEmpty())) {
+            return;
+        }
+
+        LikeMode mode = operator.likeMode();
+        if (mode != null) {
+            generateConditionHead(writer, ctx);
+            write(writer, mode.placeholder());
+            ctx.sqlPara.addPara(mode.toLikeValue(value));
             return;
         }
 
@@ -212,20 +221,6 @@ public class Condition {
                 generateConditionHead(writer, ctx);
                 write(writer, " ?");
                 ctx.sqlPara.addPara(value);
-                break;
-            case LIKE:
-            case NOT_LIKE:
-            case LIKE_RAW:
-            case NOT_LIKE_RAW:
-            case CONTAINS:
-            case NOT_CONTAINS:
-            case STARTS_WITH:
-            case NOT_STARTS_WITH:
-            case ENDS_WITH:
-            case NOT_ENDS_WITH:
-                generateConditionHead(writer, ctx);
-                write(writer, " ?");
-                ctx.sqlPara.addPara(operator.toLikeValue(value));
                 break;
             case IN:
             case NOT_IN:

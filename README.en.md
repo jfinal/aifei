@@ -348,7 +348,7 @@ A uniform call structure makes it easier for models to reuse generated code and 
 The `#where` and `#and` directives generate query conditions:
 
 ```sql
-    // The where and and directives generate SQL only when the parameter is not null
+    // #where skips this condition when name is null or an empty string
     select * from user #where(name, '=', name)
 
     // Replaces the previous JFinal approach shown below
@@ -368,7 +368,7 @@ This significantly reduces generation complexity and the likelihood of errors.
 The `#where` and `#and` directives accept parameters in exactly the same way:
 
 ```sql
-    select ... #where(name, 'like', name) #and(age, '>', age)
+    select ... #where(name, 'contains', name) #and(age, '>', age)
 ```
 
 The `#orderBy` directive handles sorting:
@@ -406,9 +406,25 @@ Directive names are case-sensitive. Unlisted spellings such as `#Where` are inva
 
 The second argument to `#where` and `#and` is the operator. Use all uppercase or all lowercase, with a single space between words and no leading or trailing spaces.
 
-All LIKE operators convert the value to a string. `like` and `not like` add `%` to both ends of the string. `like raw` and `not like raw` bind the string unchanged through a `?` placeholder. Both `%` and `_` retain their wildcard meanings. For example, `#where(name, 'like raw', 'A_')` matches two-character names starting with `A`.
+Preserve the case of named parameters when changing the case of a SQL block. If the input map uses `prefix`, changing it to `PREFIX` in the query causes `#WHERE` to skip the name filter.
 
-Aifei generates `LIKE` conditions for `contains`, `starts with`, and `ends with` to match a substring, prefix, or suffix. Their negative forms, `not contains`, `not starts with`, and `not ends with`, generate `NOT LIKE` conditions.
+#### String Matching
+
+Use `contains`, `starts with`, or `ends with` to search for text as entered. When `q` is `a_b`, `#where(name, 'contains', q)` matches `a_b.txt` and excludes `axb.txt`. To let `_` match any single character, use `like` or `like raw`.
+
+All five operators convert the value to a string before binding it. The table shows the results for `a_b`.
+
+| Operator | Matching rule | Generated SQL | Bound value |
+|---|---|---|---|
+| `contains` | Literal substring | `LIKE ? ESCAPE '['` | `%a[_b%` |
+| `starts with` | Literal prefix | `LIKE ? ESCAPE '['` | `a[_b%` |
+| `ends with` | Literal suffix | `LIKE ? ESCAPE '['` | `%a[_b` |
+| `like` | Keep wildcards and add `%` at both ends | `LIKE ?` | `%a_b%` |
+| `like raw` | Bind the complete SQL pattern unchanged | `LIKE ?` | `a_b` |
+
+For literal matches, pass the original text. Aifei automatically escapes `[`, `%`, and `_` as `[[`, `[%`, and `[_`, respectively. The database determines case sensitivity. If an existing query used wildcards with any of the three literal operators, use `like raw` with the full pattern. For example, `#where(name, 'like raw', 'A_')` matches two-character names starting with `A`.
+
+The negative forms `not contains`, `not starts with`, `not ends with`, `not like`, and `not like raw` generate `NOT LIKE` with the same escaping rules and bound values.
 
 ```sql
 SELECT * FROM users
@@ -417,15 +433,28 @@ SELECT * FROM users
 #ORDERBY(created, id)
 ```
 
-With `prefix` set to `test` and `suffix` set to `@example.org`, this query excludes users whose names start with `test` or whose email addresses end with `@example.org`. Aifei generates `WHERE name NOT LIKE ? AND email NOT LIKE ?` and binds `test%` and `%@example.org` in that order.
+With `prefix` set to `test_` and `suffix` set to `@example.org`, this query excludes users whose names start with `test_` or whose email addresses end with `@example.org`. Aifei generates `WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['` and binds `test[_%` and `%@example.org` in that order.
 
-Preserve the case of named parameters when changing the case of a SQL block. If the input map uses `prefix`, changing it to `PREFIX` in the query causes `#WHERE` to skip the name filter.
+#### Binding and Reusing SQL Parameters
 
-#### Reusing SQL Parameters
+`Db.sql` and `Db.sqlById` choose how to bind parameters based on the SQL body. In an external file, each `#sql` block is evaluated independently.
+
+- **Plain SQL** uses `?` placeholders and binds arguments in the order you pass them.
+- **Enjoy SQL** uses `#para(n)` for zero-based positional arguments or `#para(name)` for values in a map. The `#where` and `#and` directives bind their own condition values.
+
+```java
+Db.sql("select * from users where id = ?", 123).find();
+Db.sql("select * from users where id = #para(0) #and(state, '=', 1)", 123).find();
+Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
+```
+
+Avoid handwritten `?` placeholders in templates, even when the only directive is `#if` or `#orderBy`. A template binds values in the order its directives emit placeholders. Skipped branches bind nothing. Even if all branches are skipped, Aifei never adds the original arguments back to the SQL.
 
 Each call to `sql` or `sqlById` tracks its own conditions and bound parameters. The input map must be non-null. Built-in SQL directives keep rendering state out of the map, so you can reuse it across queries or pass a read-only map when the template does not assign variables to it.
 
-This change removes `SqlKit.SQL_PARA_KEY`, `WhereDirective.FIRST_CONDITION_KEY`, and the four-argument `Condition.generate` method.
+`SqlKit` returns a `SqlPara` with the parameters needed for execution. The `isEnjoySql`, `setEnjoySql`, and `setParasIfNotEnjoySql` methods have been removed from `SqlPara`. Use `#para(n)` for positional arguments. Templates no longer expose `_PARA_ARRAY_`.
+
+The constants `SqlKit.PARA_ARRAY_KEY`, `SqlKit.SQL_PARA_KEY`, and `WhereDirective.FIRST_CONDITION_KEY` and the four-argument `Condition.generate` method have been removed.
 
 ### Transactions
 

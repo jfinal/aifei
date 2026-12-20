@@ -137,12 +137,7 @@ public class ParaDirective extends Directive {
 
     @Override
     public void exec(Env env, Scope scope, Writer writer) {
-        SqlPara sqlPara = SqlContext.require(scope, "#para", location).sqlPara;
-
-        // 标记 sql 使用了 enjoy 模板引擎。
-        // 仅用于 sql(String, Object...) 与 sqlById(String, Object...) 方法，使其同时支持 enjoy sql 与纯 sql。
-        // 如出现无法区分 enjoy sql 与纯 sql 的极端情况，需改用 sql(String, Map) 或 sqlById(String, Map)。
-        sqlPara.setEnjoySql(true);
+        SqlContext ctx = SqlContext.require(scope, "#para", location);
 
         if (index == -1) {
             // #para(paraName) 中的 paraName 没有赋值时抛出异常
@@ -151,17 +146,17 @@ public class ParaDirective extends Directive {
                 throw new TemplateException("The parameter \"" + paraName + "\" must be assigned", location);
             }
 
-            handleSqlPara(writer, sqlPara, exprList.getExpr(0).eval(scope));
+            handleSqlPara(writer, ctx.sqlPara, exprList.getExpr(0).eval(scope));
         } else {
-            Object[] paras = (Object[]) scope.get(SqlKit.PARA_ARRAY_KEY);
+            Object[] paras = ctx.paras;
             if (paras == null) {
-                throw new TemplateException("The #para(" + index + ") directive must invoked by sql(String, Object...) or sqlById(String, Object...) method", location);
+                throw new TemplateException("#para(" + index + ") requires positional parameters from sql(String, Object...) or sqlById(String, Object...).", location);
             }
             if (index >= paras.length) {
                 throw new TemplateException("The index of #para directive is out of bounds: " + index, location);
             }
 
-            handleSqlPara(writer, sqlPara, paras[index]);
+            handleSqlPara(writer, ctx.sqlPara, paras[index]);
         }
     }
 

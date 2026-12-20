@@ -32,7 +32,6 @@ public class SqlPara implements Serializable {
     String sql;
     List<Object> paraList;
 
-    boolean enjoySql = false;
     transient long timingStartTime;
 
     public SqlPara() {}
@@ -108,20 +107,6 @@ public class SqlPara implements Serializable {
         }
     }
 
-    /**
-     * 标记是否为 enjoy sql。Db.sql(String, Object...) 既支持纯 sql 又支持 enjoy sql
-     *
-     * 后续考虑优化：纯 sql 不走 enjoy engine
-     */
-    public SqlPara setEnjoySql(boolean enjoySql) {
-        this.enjoySql = enjoySql;
-        return this;
-    }
-
-    public boolean isEnjoySql() {
-        return enjoySql;
-    }
-
     public void setTimingStartTime(long timingStartTime) {
         this.timingStartTime = timingStartTime;
     }
@@ -130,19 +115,9 @@ public class SqlPara implements Serializable {
         return timingStartTime;
     }
 
-    /**
-     * 纯 sql 场景，添加参数到 SqlPara
-     */
-    public void setParasIfNotEnjoySql(Object[] paras) {
-        if (!enjoySql) {
-            setParaArray(paras);
-        }
-    }
-
     public SqlPara clear() {
         id = null;
         sql = null;
-        enjoySql = false;
         timingStartTime = 0;
         if (paraList != null) {
             paraList.clear();
@@ -151,7 +126,7 @@ public class SqlPara implements Serializable {
     }
 
     public String toString() {
-        return "Sql: " + sql + "\nPara: " + paraList + "\n\nId: " + id + ", EnjoySql: " + enjoySql;
+        return "Sql: " + sql + "\nPara: " + paraList + "\n\nId: " + id;
     }
 
     // ---------------------------------------------------------------------------------------

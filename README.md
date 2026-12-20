@@ -348,7 +348,7 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 查询条件生成指令 #where 与 #and：
 
 ```
-    // where 指令与 and 指令只在参数不为 null 时生成 SQL
+    // 当 name 为 null 或空字符串时，#where 会跳过这个条件
     select * from user #where(name, '=', name)
 
     // 完美替代以往 JFinal 用法
@@ -368,7 +368,7 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 #where 与 #and 指令参数用法完全一样：
 
 ```
-    select ... #where(name, 'like', name) #and(age, '>', age)
+    select ... #where(name, 'contains', name) #and(age, '>', age)
 ```
 
 排序指令 #orderBy：
@@ -406,9 +406,25 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 
 `#where` 和 `#and` 的第二个参数是操作符。操作符须全大写或全小写，单词之间用一个空格，首尾不留空格。
 
-LIKE 系列操作符统一将参数值转换为字符串。`like` 和 `not like` 自动在两端添加 `%`。`like raw` 和 `not like raw` 通过 `?` 原样绑定字符串，保留 `%` 和 `_` 的通配符含义。例如，`#where(name, 'like raw', '张_')` 匹配姓张且姓名恰好为两个字符的人。
+整段转换 SQL 大小写时，请保留命名参数的大小写。若传入的 Map 使用 `prefix`，把它改写为 `PREFIX` 会使 `#WHERE` 跳过用户名条件。
 
-`contains`、`starts with` 和 `ends with` 分别匹配子串、前缀和后缀，生成 `LIKE` 条件。对应的否定形式 `not contains`、`not starts with` 和 `not ends with` 生成 `NOT LIKE` 条件。
+#### 字符串匹配
+
+搜索用户输入的文本时，可以用 `contains`、`starts with` 或 `ends with`。当 `q` 为 `a_b` 时，`#where(name, 'contains', q)` 能匹配 `a_b.txt`，不会匹配 `axb.txt`。需要让 `_` 匹配任意单个字符时，使用 `like` 或 `like raw`。
+
+这五个操作符都会将参数值转换为字符串后绑定。下表以 `a_b` 为例。
+
+| 操作符 | 匹配方式 | 生成的 SQL | 绑定参数 |
+|---|---|---|---|
+| `contains` | 字面量子串 | `LIKE ? ESCAPE '['` | `%a[_b%` |
+| `starts with` | 字面量前缀 | `LIKE ? ESCAPE '['` | `a[_b%` |
+| `ends with` | 字面量后缀 | `LIKE ? ESCAPE '['` | `%a[_b` |
+| `like` | 保留通配符，两端加 `%` | `LIKE ?` | `%a_b%` |
+| `like raw` | 原样绑定完整的 SQL 匹配模式 | `LIKE ?` | `a_b` |
+
+字面量匹配会自动将输入中的 `[`、`%`、`_` 分别转义为 `[[`、`[%`、`[_`，无需预先转义。大小写是否敏感由数据库决定。原先在这三个操作符中使用通配符的查询可改用 `like raw` 并传入完整模式。例如，`#where(name, 'like raw', '张_')` 匹配姓张且姓名恰好为两个字符的人。
+
+否定形式 `not contains`、`not starts with`、`not ends with`、`not like` 和 `not like raw` 生成 `NOT LIKE`，转义规则和绑定参数保持不变。
 
 ```sql
 SELECT * FROM users
@@ -417,15 +433,28 @@ SELECT * FROM users
 #ORDERBY(created, id)
 ```
 
-当 `prefix` 为 `test`、`suffix` 为 `@example.org` 时，上例会排除用户名以 `test` 开头或邮箱以 `@example.org` 结尾的记录。生成的条件为 `WHERE name NOT LIKE ? AND email NOT LIKE ?`，依次绑定 `test%` 和 `%@example.org`。
+当 `prefix` 为 `test_`、`suffix` 为 `@example.org` 时，上例会排除用户名以 `test_` 开头或邮箱以 `@example.org` 结尾的记录。生成的条件为 `WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['`，依次绑定 `test[_%` 和 `%@example.org`。
 
-整段转换 SQL 大小写时，请保留命名参数的大小写。若传入的 Map 使用 `prefix`，把它改写为 `PREFIX` 会使 `#WHERE` 跳过用户名条件。
+#### SQL 参数绑定与复用
 
-#### SQL 渲染与参数复用
+`Db.sql` 和 `Db.sqlById` 按 SQL 正文选择参数绑定方式。外部文件中的每个 `#sql` 块独立判断。
+
+- **纯 SQL** 用 `?`，按传入顺序绑定参数。
+- **Enjoy SQL** 用 `#para(n)` 引用从 0 开始的位置参数，或用 `#para(name)` 引用 Map 中的值。`#where` 和 `#and` 会自行绑定条件值。
+
+```java
+Db.sql("select * from users where id = ?", 123).find();
+Db.sql("select * from users where id = #para(0) #and(state, '=', 1)", 123).find();
+Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
+```
+
+模板中不要手写 `?` 占位符，即使只用了 `#if` 或 `#orderBy`。模板按指令生成占位符的顺序绑定参数，跳过的分支不会绑定参数。即使所有分支都跳过，也不会把原始参数补回 SQL。
 
 每次调用 `sql` 或 `sqlById` 都独立记录查询条件和绑定参数。参数 Map 不能为 `null`，可以跨查询复用。内置 SQL 指令不会向 Map 写入渲染状态，模板无需写入变量时也可以传入只读 Map。
 
-原有的 `SqlKit.SQL_PARA_KEY`、`WhereDirective.FIRST_CONDITION_KEY` 和四参数 `Condition.generate` 已移除。
+`SqlKit` 返回的 `SqlPara` 已包含本次执行所需的绑定参数。`SqlPara` 的 `isEnjoySql`、`setEnjoySql` 和 `setParasIfNotEnjoySql` 方法已移除。位置参数通过 `#para(n)` 读取，模板中不再提供 `_PARA_ARRAY_`。
+
+原有的 `SqlKit.PARA_ARRAY_KEY`、`SqlKit.SQL_PARA_KEY`、`WhereDirective.FIRST_CONDITION_KEY` 和四参数 `Condition.generate` 已移除。
 
 ### 事务
 

@@ -305,15 +305,13 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * </pre>
      *
      * @param sql enjoy sql 或原生 sql
-     * @param paras #para(int) 指令与问号占位字符所对应的参数
+     * @param paras 纯 SQL 用 ? 按顺序绑定，Enjoy SQL 用 #para(n) 按下标绑定，从 0 开始。两者不可混用。
      */
     public D sql(String sql, Object... paras) {
         String[] idAndSql = config.idSqlFactory.splitIdAndSql(sql);
         sqlPara = (idAndSql[0] != null
                 ? config.sqlKit.getSqlPara(idAndSql[0], idAndSql[1], paras)
                 : config.sqlKit.getSqlPara(idAndSql[1], paras));
-        // 当 sql 为原生 sql 时，传入原参数匹配其问号占位字符
-        sqlPara.setParasIfNotEnjoySql(paras);
         return (D) this;
     }
 
@@ -353,16 +351,16 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      *
      * <pre>
      * sql 中指定 sqlId 的例子：
-     *    String sql = "|user.findById| select * from user where id = ?";
-     *    Db.sql(sql, 123).find();
+     *    String sql = "|user.findById| select * from user where id = #para(id)";
+     *    Db.sql(sql, Kv.of("id", 123)).find();
      * 以上 sql 指定了 sqlId 值 "user.findById" 并通过分隔字符 '|' 将其与其它部分分隔开来
      *
      * 以上 sql 指定过 sqlId 的只要被执行过一次，后续需要取用的时候只需使用 sqlId 部分即可，例：
      *    String sql = "|user.findById|";    // 注意: 分隔字符 '|' 需要保留
-     *    Db.sql(sql, 123).find();
+     *    Db.sql(sql, Kv.of("id", 456)).find();
      *
      * 分隔字符前后允许存在一个或多个空格，例如：
-     *    "| user.findById | select * from user where id = ?"
+     *    "| user.findById | select * from user where id = #para(id)"
      *
      * 此外，还可以通过配置 DbConfig.idSqlFactory 来定制 sqlId 分割策略
      * </pre>
@@ -384,12 +382,10 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * 注意：通过外部文件添加的 sql 需要使用 #sql(...) 指令指定 sqlId
      *
      * @param sqlId 作为 key 获取外部文件中的 sql
-     * @param paras #para(int) 指令与问号占位字符所对应的参数
+     * @param paras #sql 正文为纯 SQL 时用 ? 按顺序绑定，含 Enjoy 指令时用 #para(n) 按下标绑定。
      */
     public D sqlById(String sqlId, Object... paras) {
         sqlPara = config.sqlKit.getSqlParaById(sqlId, paras);
-        // 当 sql 为原生 sql 时，传入原参数匹配其问号占位字符
-        sqlPara.setParasIfNotEnjoySql(paras);
         return (D) this;
     }
 

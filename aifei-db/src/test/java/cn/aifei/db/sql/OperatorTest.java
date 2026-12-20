@@ -16,6 +16,7 @@
 
 package cn.aifei.db.sql;
 
+import cn.aifei.db.sql.Operator.LikeMode;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -75,23 +76,38 @@ public class OperatorTest {
     }
 
     @Test
-    public void rawLikeOperatorsConvertNonStringValuesToText() {
-        String pattern = Operator.LIKE_RAW.toLikeValue(new StringBuilder("AB%"));
-        assertEquals("AB%", pattern);
-        assertEquals("true", Operator.NOT_LIKE_RAW.toLikeValue(true));
+    public void negationSharesTheSameLikeMode() {
+        assertNull(Operator.EQUAL.likeMode());
+        assertSame(Operator.LIKE.likeMode(), Operator.NOT_LIKE.likeMode());
+        assertSame(Operator.LIKE_RAW.likeMode(), Operator.NOT_LIKE_RAW.likeMode());
+        assertSame(Operator.CONTAINS.likeMode(), Operator.NOT_CONTAINS.likeMode());
+        assertSame(Operator.STARTS_WITH.likeMode(), Operator.NOT_STARTS_WITH.likeMode());
+        assertSame(Operator.ENDS_WITH.likeMode(), Operator.NOT_ENDS_WITH.likeMode());
     }
 
     @Test
-    public void likeOperatorsWrapValuesAccordingToTheirMode() {
-        assertEquals("value", Operator.EQUAL.toLikeValue("value"));
-        assertEquals("%value%", Operator.LIKE.toLikeValue("value"));
-        assertEquals("%value%", Operator.NOT_LIKE.toLikeValue("value"));
-        assertEquals("value", Operator.LIKE_RAW.toLikeValue("value"));
-        assertEquals("value", Operator.NOT_LIKE_RAW.toLikeValue("value"));
-        assertEquals("%value%", Operator.CONTAINS.toLikeValue("value"));
-        assertEquals("value%", Operator.STARTS_WITH.toLikeValue("value"));
-        assertEquals("value%", Operator.NOT_STARTS_WITH.toLikeValue("value"));
-        assertEquals("%value", Operator.ENDS_WITH.toLikeValue("value"));
-        assertEquals("%value", Operator.NOT_ENDS_WITH.toLikeValue("value"));
+    public void likeModesConvertNonStringValuesToText() {
+        assertEquals("AB%", LikeMode.RAW.toLikeValue(new StringBuilder("AB%")));
+        assertEquals("true", LikeMode.RAW.toLikeValue(true));
+        assertEquals("%123%", LikeMode.LIKE.toLikeValue(123));
+        assertEquals("%AB[%%", LikeMode.CONTAINS.toLikeValue(new StringBuilder("AB%")));
+    }
+
+    @Test
+    public void onlyLiteralModesEscapeTheInputBeforeAddingWildcards() {
+        String input = "a_b%[x]";
+        assertSame(input, LikeMode.RAW.toLikeValue(input));
+        assertEquals("%a_b%[x]%", LikeMode.LIKE.toLikeValue(input));
+        assertEquals("%a[_b[%[[x]%", LikeMode.CONTAINS.toLikeValue(input));
+        assertEquals("a[_b[%[[x]%", LikeMode.STARTS_WITH.toLikeValue(input));
+        assertEquals("%a[_b[%[[x]", LikeMode.ENDS_WITH.toLikeValue(input));
+    }
+
+    @Test
+    public void literalModesEscapeRepeatedAndTrailingBrackets() {
+        assertEquals("%[[a-z]%", LikeMode.CONTAINS.toLikeValue("[a-z]"));
+        assertEquals("%[[[[%", LikeMode.CONTAINS.toLikeValue("[["));
+        assertEquals("a[[%", LikeMode.STARTS_WITH.toLikeValue("a["));
+        assertEquals("%中文\\][%[_", LikeMode.ENDS_WITH.toLikeValue("中文\\]%_"));
     }
 }

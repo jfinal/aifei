@@ -27,10 +27,12 @@ import cn.aifei.enjoy.stat.Scope;
 final class SqlContext {
 
     final SqlPara sqlPara;
+    final Object[] paras;    // #para(n) 按下标读取的原始参数，独立于模板变量
     boolean firstCondition;  // #where 置为 true，首个生效的条件生成 WHERE 后置为 false
 
-    SqlContext(SqlPara sqlPara) {
+    SqlContext(SqlPara sqlPara, Object[] paras) {
         this.sqlPara = sqlPara;
+        this.paras = paras;
     }
 
     static SqlContext require(Scope scope, String directive, Location location) {

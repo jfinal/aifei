@@ -21,19 +21,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import cn.aifei.db.core.SqlPara;
-import cn.aifei.enjoy.util.StrUtil;
 import cn.aifei.enjoy.Engine;
 import cn.aifei.enjoy.Template;
+import cn.aifei.enjoy.stat.ast.Stat;
+import cn.aifei.enjoy.stat.ast.StatList;
+import cn.aifei.enjoy.stat.ast.Text;
+import cn.aifei.enjoy.util.StrUtil;
 
 /**
- * SqlKit
+ * SqlKit 解析 SQL 模板并生成可直接执行的 SqlPara。
+ * 纯文本 SQL 按顺序绑定传入的参数，Enjoy SQL 只绑定指令生成的参数。
  */
 public class SqlKit {
 
     static final String SQL_CACHE_KEY = "_SQL_CACHE_";
-    public static final String PARA_ARRAY_KEY = "_PARA_ARRAY_"; // 此参数保持不动，已被用于模板取值 _PARA_ARRAY_[n]
 
     private final String configName;
     private final Engine engine;
@@ -126,8 +130,8 @@ public class SqlKit {
             throw new IllegalArgumentException("sql can not be blank");
         }
 
-        // 直接解析，而非添加到 list
-        getSqlPara(sqlId, sql);
+        // 注册时只解析模板，等执行时再绑定参数
+        getSqlTemplate(sqlId, sql);
     }
 
     /**
@@ -144,8 +148,7 @@ public class SqlKit {
             throw new IllegalArgumentException("sql of sqlSource can not be null");
         }
 
-        // 直接解析，而非添加到 list
-        getSqlPara(sqlSource.getId(), sqlSource.getSql());
+        getSqlTemplate(sqlSource.getId(), sqlSource.getSql());
     }
 
     public synchronized void parseSqlFile() {
@@ -230,38 +233,40 @@ public class SqlKit {
         return template;
     }
 
-    // /**
-    //  * 通过 sqlId 获取 sql
-    //  */
-    // public String getSql(String sqlId) {
-    //     return getSql(sqlId, null);
-    // }
+    private Template getSqlTemplate(String sqlId, String content) {
+        Template template = cache.get(sqlId);
+        return template != null ? template : cache.computeIfAbsent(sqlId, id -> engine.getTemplateByString(content));
+    }
 
-    // /**
-    //  * 通过 sqlId 获取 sql
-    //  * 传入变量 Map data 参与 sql 生成
-    //  * 警告：变量值如果来自用户输入，需避免被 sql 注入
-    //  */
-    // public String getSql(String sqlId, Map data) {
-    //     Template template = getSqlTemplate(sqlId);
-    //     return template != null ? template.renderToString(data) : null;
-    // }
+    // 外部 #sql 的正文可能直接是 Text，字符串模板的根节点是 StatList。
+    private static boolean isPlainText(Stat ast) {
+        if (!(ast instanceof StatList)) {
+            return ast instanceof Text;
+        }
+        StatList list = (StatList) ast;
+        for (int i = 0; i < list.length(); i++) {
+            if (!(list.getStat(i) instanceof Text)) {
+                return false;
+            }
+        }
+        return list.length() > 0;
+    }
 
-    private SqlPara render(Template template, String sqlId, Map<?, ?> data) {
-        Objects.requireNonNull(data, "SQL parameter map can not be null.");
-
+    private SqlPara render(Template template, String sqlId, Map<?, ?> data, Object[] paras) {
+        if (template == null) {
+            return null;
+        }
         SqlPara sqlPara = new SqlPara().setId(sqlId);
         String sql = template.renderToString(data, (ast, env, scope, writer) -> {
-            scope.getCtrl().setAttachment(new SqlContext(sqlPara));
+            // 按模板结构选择参数来源。即使所有 #para 都被跳过，也保留指令实际绑定的参数。
+            if (isPlainText(ast)) {
+                sqlPara.setParaArray(paras);
+            } else {
+                scope.getCtrl().setAttachment(new SqlContext(sqlPara, paras));
+            }
             ast.exec(env, scope, writer);
         });
         return sqlPara.setSql(sql);
-    }
-
-    private Map<String, Object> wrap(Object[] paras) {
-        Map<String, Object> data = new HashMap<>();
-        data.put(PARA_ARRAY_KEY, paras);
-        return data;
     }
 
     /**
@@ -272,15 +277,15 @@ public class SqlKit {
      *      #sql("sqlId")
      *          select * from xxx where id = #para(id) and age > #para(age)
      *      #end
-     * <p>
+     *
      *    2：java 代码
      *       Kv cond = Kv.of("id", 123).set("age", 18);
      *       getSqlParaById("sqlId", cond);
      * </pre>
      */
     public SqlPara getSqlParaById(String sqlId, Map<?, ?> data) {
-        Template template = getSqlTemplate(sqlId);
-        return template != null ? render(template, sqlId, data) : null;
+        Objects.requireNonNull(data, "SQL parameter map can not be null.");
+        return render(getSqlTemplate(sqlId), sqlId, data, null);
     }
 
     /**
@@ -297,10 +302,10 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlParaById(String sqlId, Object... paras) {
-        return getSqlParaById(sqlId, wrap(paras));
+        return render(getSqlTemplate(sqlId), sqlId, null, paras);
     }
 
-    public java.util.Set<Map.Entry<String, Template>> getSqlMapEntrySet() {
+    public Set<Map.Entry<String, Template>> getSqlMapEntrySet() {
         return cache.entrySet();
     }
 
@@ -316,19 +321,14 @@ public class SqlKit {
      * <pre>
      * 例子：
      *     String content = "select * from user where id = #para(id)";
-     *     SqlPara sqlPara = getSqlPara(content, Kv.of("id", 123));
+     *     SqlPara sqlPara = getSqlPara("user.list", content, Kv.of("id", 123));
      *
      * 特别注意：content 参数中不能包含 #sql 指令
      * </pre>
      */
     public SqlPara getSqlPara(String sqlId, String content, Map<?, ?> data) {
-        Template template = cache.get(sqlId);
-        if (template == null) {
-            template = engine.getTemplateByString(content);
-            cache.putIfAbsent(sqlId, template);
-        }
-
-        return render(template, sqlId, data);
+        Objects.requireNonNull(data, "SQL parameter map can not be null.");
+        return render(getSqlTemplate(sqlId, content), sqlId, data, null);
     }
 
     /**
@@ -343,7 +343,7 @@ public class SqlKit {
      * </pre>
      */
     public SqlPara getSqlPara(String sqlId, String content, Object... paras) {
-        return getSqlPara(sqlId, content, wrap(paras));
+        return render(getSqlTemplate(sqlId, content), sqlId, null, paras);
     }
 
     // ------------------------------------------------------------------------------
@@ -352,13 +352,16 @@ public class SqlKit {
      * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
      */
     public SqlPara getSqlPara(String sql, Map<?, ?> data) {
-        return render(engine.getTemplateByString(sql), null, data);
+        Objects.requireNonNull(data, "SQL parameter map can not be null.");
+        return render(engine.getTemplateByString(sql), null, data, null);
     }
 
     /**
-     * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
+     * 无 sqlId 参数，直接渲染 SQL。第一个位置参数是 String 时，使用
+     * {@code getSqlPara(sql, new Object[]{name})}，避免匹配带 sqlId 的重载。
+     * 通过 Db.sql(sql, name) 调用时无需包装。
      */
     public SqlPara getSqlPara(String sql, Object... paras) {
-        return getSqlPara(sql, wrap(paras));
+        return render(engine.getTemplateByString(sql), null, null, paras);
     }
 }

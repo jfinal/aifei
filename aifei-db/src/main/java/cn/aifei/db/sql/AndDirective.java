@@ -42,14 +42,16 @@ import cn.aifei.enjoy.stat.Scope;
  *
  *     操作符支持全大写或全小写，单词之间用一个空格。例如 'STARTS WITH' 和 'starts with' 等价。
  *
- *     扩展操作符生成的 SQL 和绑定参数（以参数值 abc 为例）：
- *        操作符             SQL          绑定参数
- *        contains           LIKE ?       %abc%
- *        not contains       NOT LIKE ?   %abc%
- *        starts with        LIKE ?       abc%
- *        not starts with    NOT LIKE ?   abc%
- *        ends with          LIKE ?       %abc
- *        not ends with      NOT LIKE ?   %abc
+ *     like 和 like raw 保留 SQL 通配符。contains、starts with、ends with 按字面量匹配，
+ *     自动转义参数中的 %、_ 和 [。以参数值 a_b 为例：
+ *        操作符             SQL                  绑定参数
+ *        like               LIKE ?               %a_b%
+ *        like raw           LIKE ?               a_b
+ *        contains           LIKE ? ESCAPE '['    %a[_b%
+ *        starts with        LIKE ? ESCAPE '['    a[_b%
+ *        ends with          LIKE ? ESCAPE '['    %a[_b
+ *
+ *     否定形式（如 not contains）生成 NOT LIKE，转义规则和绑定参数保持不变。
  *
  *  4: para 为查询条件项的参数值，para 将生成对应的问号占位符，且参数值会添加到 SqlPara 供 JDBC 使用
  *

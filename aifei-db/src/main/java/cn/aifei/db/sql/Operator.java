@@ -70,21 +70,22 @@ enum Operator {
     IS_NULL("IS NULL"),
     IS_NOT_NULL("IS NOT NULL"),
 
-    LIKE("LIKE", LikeMode.BOTH),
-    NOT_LIKE("NOT LIKE", LikeMode.BOTH),
+    // SQL 模式匹配，保留参数中的通配符
+    LIKE("LIKE", "LIKE", LikeMode.LIKE),
+    NOT_LIKE("NOT LIKE", "NOT LIKE", LikeMode.LIKE),
 
-    // like 扩展操作符
-    LIKE_RAW("LIKE RAW", "LIKE", LikeMode.NONE),
-    NOT_LIKE_RAW("NOT LIKE RAW", "NOT LIKE", LikeMode.NONE),
+    LIKE_RAW("LIKE RAW", "LIKE", LikeMode.RAW),
+    NOT_LIKE_RAW("NOT LIKE RAW", "NOT LIKE", LikeMode.RAW),
 
-    CONTAINS("CONTAINS", "LIKE", LikeMode.BOTH),
-    NOT_CONTAINS("NOT CONTAINS", "NOT LIKE", LikeMode.BOTH),
+    // 字面量匹配，自动转义参数中的通配符
+    CONTAINS("CONTAINS", "LIKE", LikeMode.CONTAINS),
+    NOT_CONTAINS("NOT CONTAINS", "NOT LIKE", LikeMode.CONTAINS),
 
-    STARTS_WITH("STARTS WITH", "LIKE", LikeMode.RIGHT),
-    NOT_STARTS_WITH("NOT STARTS WITH", "NOT LIKE", LikeMode.RIGHT),
+    STARTS_WITH("STARTS WITH", "LIKE", LikeMode.STARTS_WITH),
+    NOT_STARTS_WITH("NOT STARTS WITH", "NOT LIKE", LikeMode.STARTS_WITH),
 
-    ENDS_WITH("ENDS WITH", "LIKE", LikeMode.LEFT),
-    NOT_ENDS_WITH("NOT ENDS WITH", "NOT LIKE", LikeMode.LEFT);
+    ENDS_WITH("ENDS WITH", "LIKE", LikeMode.ENDS_WITH),
+    NOT_ENDS_WITH("NOT ENDS WITH", "NOT LIKE", LikeMode.ENDS_WITH);
 
     private final String key;
     private final String sql;
@@ -103,11 +104,7 @@ enum Operator {
     }
 
     Operator(String sql) {
-        this(sql, sql, LikeMode.NONE);
-    }
-
-    Operator(String sql, LikeMode likeMode) {
-        this(sql, sql, likeMode);
+        this(sql, sql, null);
     }
 
     Operator(String key, String sql, LikeMode likeMode) {
@@ -128,18 +125,9 @@ enum Operator {
         return sql;
     }
 
-    /**
-     * 统一调用 {@code value.toString()}，让 JDBC 按字符串绑定 LIKE 匹配模式，
-     * 避免不同驱动和数据库对非字符串参数的隐式转换差异。
-     * 例如，PostgreSQL 不会将整数参数隐式转换为文本进行 LIKE 匹配。
-     * 直接绑定原对象时，H2 可能无法转换 {@code StringBuilder}，
-     * SQLite JDBC 则可能将 {@code true} 绑定为 {@code 1}，改变匹配结果。
-     *
-     * <p>{@link LikeMode} 只决定如何添加 {@code %}，即使是 {@link LikeMode#NONE}
-     * 也要先转成字符串。{@link String#toString()} 返回原对象，不会复制字符串。
-     */
-    String toLikeValue(Object value) {
-        return likeMode.wrap(value.toString());
+    // 非 LIKE 系列操作符返回 null
+    LikeMode likeMode() {
+        return likeMode;
     }
 
     @Override
@@ -147,32 +135,56 @@ enum Operator {
         return sql;
     }
 
+    /** LIKE 与 NOT LIKE 共享匹配规则，由同一模式决定 SQL 占位符和绑定值 */
     enum LikeMode {
-        NONE {
-            @Override
-            String wrap(String str) {
+        RAW         ("",  "",  false),
+        LIKE        ("%", "%", false),
+        CONTAINS    ("%", "%", true),
+        STARTS_WITH ("",  "%", true),
+        ENDS_WITH   ("%", "",  true);
+
+        // 选用 '[' 作为转义符，转义自身时也消除了 SQL Server 中 [a-z] 这类字符范围的含义
+        private static final char ESCAPE = '[';
+
+        private final String prefix;
+        private final String suffix;
+        private final boolean literal;
+
+        LikeMode(String prefix, String suffix, boolean literal) {
+            this.prefix = prefix;
+            this.suffix = suffix;
+            this.literal = literal;
+        }
+
+        String placeholder() {
+            return literal ? " ? ESCAPE '" + ESCAPE + "'" : " ?";
+        }
+
+        /**
+         * 包括 RAW 在内，统一让 JDBC 按字符串绑定 LIKE 参数，避免驱动和数据库的隐式转换差异。
+         * 例如 PostgreSQL 不会将整数参数隐式转换为文本，SQLite JDBC 可能将 true 绑定为 1。
+         */
+        String toLikeValue(Object value) {
+            String str = value.toString();
+            if (this == RAW) {
                 return str;
             }
-        },
-        BOTH {
-            @Override
-            String wrap(String str) {
-                return "%" + str + "%";
+            if (!literal) {
+                return prefix + str + suffix;
             }
-        },
-        LEFT {
-            @Override
-            String wrap(String str) {
-                return "%" + str;
+
+            // 只转义输入内容，保留匹配模式添加的通配符
+            StringBuilder ret = new StringBuilder(str.length() + 8);
+            ret.append(prefix);
+            for (int i = 0; i < str.length(); i++) {
+                char c = str.charAt(i);
+                if (c == ESCAPE || c == '%' || c == '_') {
+                    ret.append(ESCAPE);
+                }
+                ret.append(c);
             }
-        },
-        RIGHT {
-            @Override
-            String wrap(String str) {
-                return str + "%";
-            }
-        };
-        abstract String wrap(String str);
+            return ret.append(suffix).toString();
+        }
     }
 }
 
