@@ -142,6 +142,27 @@ public class SqlKitTest {
     }
 
     @Test
+    public void rawLikeOperatorsBindPatternsWithoutAddingWildcards() {
+        String sql = "SELECT * FROM users #where(name, 'like raw', pattern) #and(email, 'NOT LIKE RAW', excluded) "
+                + "#and(nickname, 'like', pattern) #and(address, 'not like', excluded)";
+        Kv filter = Kv.of("pattern", "A_B").set("excluded", "test%");
+
+        SqlPara result = sqlKit.getSqlPara(sql, filter);
+
+        assertEquals("SELECT * FROM users WHERE name LIKE ? AND email NOT LIKE ? "
+                + "AND nickname LIKE ? AND address NOT LIKE ?", result.getSql());
+        assertEquals(Arrays.asList("A_B", "test%", "%A_B%", "%test%%"), result.getPara());
+    }
+
+    @Test
+    public void rawLikeOperatorsBindNumbersAsStrings() {
+        String sql = "SELECT * FROM users #where(code, 'like raw', code) #and(code, 'not like raw', excluded)";
+        SqlPara result = sqlKit.getSqlPara(sql, Kv.of("code", 123).set("excluded", 456L));
+
+        assertEquals(Arrays.asList("123", "456"), result.getPara());
+    }
+
+    @Test
     public void negatedPrefixAndSuffixBindPatternsInOrder() {
         String sql = "SELECT * FROM users #WHERE(name, 'NOT STARTS WITH', prefix) "
                 + "#AND(email, 'NOT ENDS WITH', suffix)";
@@ -154,9 +175,9 @@ public class SqlKitTest {
     }
 
     @Test
-    public void negatedMatchesSkipNullAndEmptyValues() {
-        String sql = "select * from users #where(name, 'not starts with', prefix) "
-                + "#and(email, 'not ends with', suffix)";
+    public void likeOperatorsSkipNullAndEmptyValues() {
+        String sql = "select * from users #where(name, 'not starts with', prefix) #and(email, 'not ends with', suffix) "
+                + "#and(name, 'like raw', prefix) #and(email, 'not like raw', suffix)";
         Kv filter = Kv.of("prefix", null).set("suffix", "");
 
         SqlPara result = sqlKit.getSqlPara(sql, filter);

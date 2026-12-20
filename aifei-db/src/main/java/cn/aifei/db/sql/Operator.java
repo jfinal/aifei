@@ -38,6 +38,8 @@ import java.util.Map;
  *   is not null
  *   like
  *   not like
+ *   like raw
+ *   not like raw
  *   contains
  *   not contains
  *   starts with
@@ -72,6 +74,9 @@ public enum Operator {
     NOT_LIKE("NOT LIKE", LikeMode.BOTH),
 
     // like 扩展操作符
+    LIKE_RAW("LIKE RAW", "LIKE", LikeMode.NONE),
+    NOT_LIKE_RAW("NOT LIKE RAW", "NOT LIKE", LikeMode.NONE),
+
     CONTAINS("CONTAINS", "LIKE", LikeMode.BOTH),
     NOT_CONTAINS("NOT CONTAINS", "NOT LIKE", LikeMode.BOTH),
 

@@ -406,6 +406,8 @@ Aifei 将查询统一为“SQL + 链式调用”的固定结构：
 
 `#where` 和 `#and` 的第二个参数是操作符。操作符须全大写或全小写，单词之间用一个空格，首尾不留空格。
 
+LIKE 系列操作符统一将参数值转换为字符串。`like` 和 `not like` 自动在两端添加 `%`。`like raw` 和 `not like raw` 通过 `?` 原样绑定字符串，保留 `%` 和 `_` 的通配符含义。例如，`#where(name, 'like raw', '张_')` 匹配姓张且姓名恰好为两个字符的人。
+
 `contains`、`starts with` 和 `ends with` 分别匹配子串、前缀和后缀，生成 `LIKE` 条件。对应的否定形式 `not contains`、`not starts with` 和 `not ends with` 生成 `NOT LIKE` 条件。
 
 ```sql

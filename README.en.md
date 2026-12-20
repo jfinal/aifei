@@ -406,6 +406,8 @@ Directive names are case-sensitive. Unlisted spellings such as `#Where` are inva
 
 The second argument to `#where` and `#and` is the operator. Use all uppercase or all lowercase, with a single space between words and no leading or trailing spaces.
 
+All LIKE operators convert the value to a string. `like` and `not like` add `%` to both ends of the string. `like raw` and `not like raw` bind the string unchanged through a `?` placeholder. Both `%` and `_` retain their wildcard meanings. For example, `#where(name, 'like raw', 'A_')` matches two-character names starting with `A`.
+
 Aifei generates `LIKE` conditions for `contains`, `starts with`, and `ends with` to match a substring, prefix, or suffix. Their negative forms, `not contains`, `not starts with`, and `not ends with`, generate `NOT LIKE` conditions.
 
 ```sql

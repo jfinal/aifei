@@ -215,6 +215,8 @@ public class Condition {
                 break;
             case LIKE:
             case NOT_LIKE:
+            case LIKE_RAW:
+            case NOT_LIKE_RAW:
             case CONTAINS:
             case NOT_CONTAINS:
             case STARTS_WITH:

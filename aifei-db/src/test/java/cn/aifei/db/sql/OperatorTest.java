@@ -42,6 +42,10 @@ public class OperatorTest {
 
     @Test
     public void ofAcceptsUpperAndLowerCaseLikeExtensions() {
+        assertSame(Operator.LIKE_RAW, Operator.of("LIKE RAW"));
+        assertSame(Operator.LIKE_RAW, Operator.of("like raw"));
+        assertSame(Operator.NOT_LIKE_RAW, Operator.of("NOT LIKE RAW"));
+        assertSame(Operator.NOT_LIKE_RAW, Operator.of("not like raw"));
         assertSame(Operator.CONTAINS, Operator.of("CONTAINS"));
         assertSame(Operator.CONTAINS, Operator.of("contains"));
         assertSame(Operator.NOT_CONTAINS, Operator.of("NOT CONTAINS"));
@@ -58,6 +62,8 @@ public class OperatorTest {
 
     @Test
     public void ofRequiresExactCaseAndSpacing() {
+        assertNull(Operator.of("like RAW"));
+        assertNull(Operator.of("not like  raw"));
         assertNull(Operator.of("notContains"));
         assertNull(Operator.of("STARTSWITH"));
         assertNull(Operator.of("endswith"));
@@ -72,6 +78,9 @@ public class OperatorTest {
     public void likeOperatorsWrapValuesAccordingToTheirMode() {
         assertEquals("value", Operator.EQUAL.toLikeValue("value"));
         assertEquals("%value%", Operator.LIKE.toLikeValue("value"));
+        assertEquals("%value%", Operator.NOT_LIKE.toLikeValue("value"));
+        assertEquals("value", Operator.LIKE_RAW.toLikeValue("value"));
+        assertEquals("value", Operator.NOT_LIKE_RAW.toLikeValue("value"));
         assertEquals("%value%", Operator.CONTAINS.toLikeValue("value"));
         assertEquals("value%", Operator.STARTS_WITH.toLikeValue("value"));
         assertEquals("value%", Operator.NOT_STARTS_WITH.toLikeValue("value"));
