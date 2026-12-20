@@ -383,9 +383,13 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      *
      * @param sqlId 作为 key 获取外部文件中的 sql
      * @param paras #sql 正文为纯 SQL 时用 ? 按顺序绑定，含 Enjoy 指令时用 #para(n) 按下标绑定。
+     * @throws IllegalArgumentException 找不到 sqlId 对应的 SQL 时抛出
      */
     public D sqlById(String sqlId, Object... paras) {
         sqlPara = config.sqlKit.getSqlParaById(sqlId, paras);
+        if (sqlPara == null) {
+            throw new IllegalArgumentException("sqlId not found: " + sqlId);
+        }
         return (D) this;
     }
 
@@ -395,6 +399,7 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * 注意：通过外部文件添加的 sql 需要使用 #sql(...) 指令指定 sqlId
      *
      * @param sqlId 作为 key 获取外部文件中的 sql
+     * @throws IllegalArgumentException 找不到 sqlId 对应的 SQL 时抛出
      */
     public D sqlById(String sqlId) {
         return sqlById(sqlId, DbKit.EMPTY_OBJECT_ARRAY);
@@ -407,9 +412,13 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      *
      * @param sqlId 作为 key 获取外部文件中的 sql
      * @param data #para(name) 与 #(name) 等 enjoy 指令使用的数据
+     * @throws IllegalArgumentException 找不到 sqlId 对应的 SQL 时抛出
      */
     public D sqlById(String sqlId, Map<?, ?> data) {
         sqlPara = config.sqlKit.getSqlParaById(sqlId, data);
+        if (sqlPara == null) {
+            throw new IllegalArgumentException("sqlId not found: " + sqlId);
+        }
         return (D) this;
     }
 

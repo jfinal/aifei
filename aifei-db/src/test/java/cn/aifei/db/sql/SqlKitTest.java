@@ -78,6 +78,23 @@ public class SqlKitTest {
     }
 
     @Test
+    public void daoRejectsUnknownSqlIdOnEveryOverload() {
+        String sqlId = "user.missing";
+        String message = "sqlId not found: " + sqlId;
+
+        assertEquals(message, assertThrows(IllegalArgumentException.class, () -> dao.sqlById(sqlId)).getMessage());
+        assertEquals(message, assertThrows(IllegalArgumentException.class, () -> dao.sqlById(sqlId, 123)).getMessage());
+        assertEquals(message, assertThrows(IllegalArgumentException.class,
+                () -> dao.sqlById(sqlId, Kv.of("id", 123))).getMessage());
+    }
+
+    @Test
+    public void sqlKitStillReturnsNullForUnknownSqlId() {
+        assertNull(sqlKit.getSqlParaById("user.missing", 123));
+        assertNull(sqlKit.getSqlParaById("user.missing", Kv.of("id", 123)));
+    }
+
+    @Test
     public void skippedWhereDoesNotAffectNextQueryUsingSameMap() {
         Kv filter = Kv.of("age", 18);
         sqlKit.getSqlPara("SELECT * FROM users #where(name, '=', name)", filter);
