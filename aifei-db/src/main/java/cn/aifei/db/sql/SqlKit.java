@@ -234,8 +234,15 @@ public class SqlKit {
     }
 
     private Template getSqlTemplate(String sqlId, String content) {
-        Template template = cache.get(sqlId);
-        return template != null ? template : cache.computeIfAbsent(sqlId, id -> engine.getTemplateByString(content));
+        Template cached = cache.get(sqlId);
+        if (cached != null) {
+            return cached;
+        }
+
+        // 解析 #include 时可能再次写入 cache，不能在 computeIfAbsent 中解析模板
+        Template template = engine.getTemplateByString(content);
+        cached = cache.putIfAbsent(sqlId, template);
+        return cached != null ? cached : template;
     }
 
     // 外部 #sql 的正文可能直接是 Text，字符串模板的根节点是 StatList。

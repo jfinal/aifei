@@ -167,6 +167,19 @@ public class SqlKitTest {
         assertEquals(Arrays.asList(1, 2, "%abc%"), result.getPara());
     }
 
+    @Test(timeout = 5000)
+    public void includeCanCacheAnotherSqlWithTheSameHashCode() {
+        // "Aa" 和 "BB" 的 hashCode 相同，加载 #include 时会写入同一个缓存桶
+        sqlKit.getEngine().setSourceFactory((path, file, encoding) -> {
+            String sql = sqlKit.getSqlPara("BB", "SELECT * FROM users").getSql();
+            return new StringSource(sql, file);
+        });
+        sqlKit.addSql("Aa", "#include('base.sql') WHERE id = #para(0)");
+
+        assertEquals("SELECT * FROM users WHERE id = ?", sqlKit.getSqlParaById("Aa", 1).getSql());
+        assertEquals("SELECT * FROM users", sqlKit.getSqlParaById("BB").getSql());
+    }
+
     @Test
     public void namedBindingsUseOnlyTheMapForTheCurrentCall() {
         sqlKit.addSql("byName", "SELECT * FROM users #if(name)WHERE name = #para(name)#end");
