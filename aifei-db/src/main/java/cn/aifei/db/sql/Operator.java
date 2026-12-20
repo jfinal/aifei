@@ -129,12 +129,16 @@ public enum Operator {
     }
 
     /**
-     * 根据匹配方式为 LIKE 或 NOT LIKE 的参数值添加百分号
+     * 统一调用 {@code value.toString()}，让 JDBC 按字符串绑定 LIKE 匹配模式，
+     * 避免不同驱动和数据库对非字符串参数的隐式转换差异。
+     * 例如，PostgreSQL 不会将整数参数隐式转换为文本进行 LIKE 匹配。
+     * 直接绑定原对象时，H2 可能无法转换 {@code StringBuilder}，
+     * SQLite JDBC 则可能将 {@code true} 绑定为 {@code 1}，改变匹配结果。
+     *
+     * <p>{@link LikeMode} 只决定如何添加 {@code %}，即使是 {@link LikeMode#NONE}
+     * 也要先转成字符串。{@link String#toString()} 返回原对象，不会复制字符串。
      */
-    public Object toLikeValue(Object value) {
-        // if (value == null || likeMode == LikeMode.NONE) {
-        //     return value;
-        // }
+    public String toLikeValue(Object value) {
         return likeMode.wrap(value.toString());
     }
 

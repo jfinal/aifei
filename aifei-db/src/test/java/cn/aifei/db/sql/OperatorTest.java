@@ -75,6 +75,13 @@ public class OperatorTest {
     }
 
     @Test
+    public void rawLikeOperatorsConvertNonStringValuesToText() {
+        String pattern = Operator.LIKE_RAW.toLikeValue(new StringBuilder("AB%"));
+        assertEquals("AB%", pattern);
+        assertEquals("true", Operator.NOT_LIKE_RAW.toLikeValue(true));
+    }
+
+    @Test
     public void likeOperatorsWrapValuesAccordingToTheirMode() {
         assertEquals("value", Operator.EQUAL.toLikeValue("value"));
         assertEquals("%value%", Operator.LIKE.toLikeValue("value"));
