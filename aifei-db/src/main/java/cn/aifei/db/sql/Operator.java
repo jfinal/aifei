@@ -50,7 +50,7 @@ import java.util.Map;
  *
  * 其中 is null 与 is not null 操作符没有参数，其它操作符均只有 1 个参数。
  */
-public enum Operator {
+enum Operator {
 
     EQUAL("="),
     NOT_EQUAL("!="),
@@ -120,11 +120,11 @@ public enum Operator {
      * 操作符支持全大写或全小写，单词之间用一个空格，首尾不能有空格。
      * 另支持 {@code <>} 作为 {@code !=} 的别名。
      */
-    public static Operator of(String key) {
+    static Operator of(String key) {
         return cache.get(key);
     }
 
-    public String sql() {
+    String sql() {
         return sql;
     }
 
@@ -138,7 +138,7 @@ public enum Operator {
      * <p>{@link LikeMode} 只决定如何添加 {@code %}，即使是 {@link LikeMode#NONE}
      * 也要先转成字符串。{@link String#toString()} 返回原对象，不会复制字符串。
      */
-    public String toLikeValue(Object value) {
+    String toLikeValue(Object value) {
         return likeMode.wrap(value.toString());
     }
 
@@ -147,32 +147,32 @@ public enum Operator {
         return sql;
     }
 
-    public enum LikeMode {
+    enum LikeMode {
         NONE {
             @Override
-            public String wrap(String str) {
+            String wrap(String str) {
                 return str;
             }
         },
         BOTH {
             @Override
-            public String wrap(String str) {
+            String wrap(String str) {
                 return "%" + str + "%";
             }
         },
         LEFT {
             @Override
-            public String wrap(String str) {
+            String wrap(String str) {
                 return "%" + str;
             }
         },
         RIGHT {
             @Override
-            public String wrap(String str) {
+            String wrap(String str) {
                 return str + "%";
             }
         };
-        public abstract String wrap(String str);
+        abstract String wrap(String str);
     }
 }
 
