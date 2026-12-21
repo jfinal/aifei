@@ -143,7 +143,7 @@ enum Operator {
         STARTS_WITH ("",  "%", true),
         ENDS_WITH   ("%", "",  true);
 
-        // 用 '[' 转义自身，让 SQL Server 按字面量匹配 [a-z]
+        // SQL Server 需转义 '['，而 Oracle 仅允许转义 '%'、'_' 和转义符自身，用 '[' 可同时满足
         private static final char ESCAPE = '[';
 
         private final String prefix;
