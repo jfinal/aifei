@@ -143,7 +143,7 @@ enum Operator {
         STARTS_WITH ("",  "%", true),
         ENDS_WITH   ("%", "",  true);
 
-        // 选用 '[' 作为转义符，转义自身时也消除了 SQL Server 中 [a-z] 这类字符范围的含义
+        // 用 '[' 转义自身，让 SQL Server 按字面量匹配 [a-z]
         private static final char ESCAPE = '[';
 
         private final String prefix;
