@@ -310,8 +310,8 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
     public D sql(String sql, Object... paras) {
         String[] idAndSql = config.idSqlFactory.splitIdAndSql(sql);
         sqlPara = (idAndSql[0] != null
-                ? config.sqlKit.getSqlPara(idAndSql[0], idAndSql[1], paras)
-                : config.sqlKit.getSqlPara(idAndSql[1], paras));
+                ? config.sqlKit.renderWithId(idAndSql[0], idAndSql[1], paras)
+                : config.sqlKit.render(idAndSql[1], paras));
         return (D) this;
     }
 
@@ -371,8 +371,8 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
     public D sql(String sql, Map<?, ?> data) {
         String[] idAndSql = config.idSqlFactory.splitIdAndSql(sql);
         sqlPara = (idAndSql[0] != null
-                ? config.sqlKit.getSqlPara(idAndSql[0], idAndSql[1], data)
-                : config.sqlKit.getSqlPara(idAndSql[1], data));
+                ? config.sqlKit.renderWithId(idAndSql[0], idAndSql[1], data)
+                : config.sqlKit.render(idAndSql[1], data));
         return (D) this;
     }
 
@@ -386,7 +386,7 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * @throws IllegalArgumentException 找不到 sqlId 对应的 SQL 时抛出
      */
     public D sqlById(String sqlId, Object... paras) {
-        sqlPara = config.sqlKit.getSqlParaById(sqlId, paras);
+        sqlPara = config.sqlKit.renderById(sqlId, paras);
         if (sqlPara == null) {
             throw new IllegalArgumentException("sqlId not found: " + sqlId);
         }
@@ -415,7 +415,7 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * @throws IllegalArgumentException 找不到 sqlId 对应的 SQL 时抛出
      */
     public D sqlById(String sqlId, Map<?, ?> data) {
-        sqlPara = config.sqlKit.getSqlParaById(sqlId, data);
+        sqlPara = config.sqlKit.renderById(sqlId, data);
         if (sqlPara == null) {
             throw new IllegalArgumentException("sqlId not found: " + sqlId);
         }

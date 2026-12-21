@@ -32,6 +32,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.lang.reflect.Proxy;
+import java.sql.Connection;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
@@ -69,12 +70,12 @@ public class SqlKitTest {
         Map<?, ?> data = null;
         sqlKit.addSql("disable", sql);
 
-        NullPointerException error = assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara(sql, data));
+        NullPointerException error = assertThrows(NullPointerException.class, () -> sqlKit.render(sql, data));
         assertEquals("SQL parameter map can not be null.", error.getMessage());
-        assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara("#if(", data));
-        assertThrows(NullPointerException.class, () -> sqlKit.getSqlPara("update", sql, data));
-        assertNull(sqlKit.getSqlParaById("update"));
-        assertThrows(NullPointerException.class, () -> sqlKit.getSqlParaById("disable", data));
+        assertThrows(NullPointerException.class, () -> sqlKit.render("#if(", data));
+        assertThrows(NullPointerException.class, () -> sqlKit.renderWithId("update", sql, data));
+        assertNull(sqlKit.renderById("update"));
+        assertThrows(NullPointerException.class, () -> sqlKit.renderById("disable", data));
     }
 
     @Test
@@ -90,16 +91,39 @@ public class SqlKitTest {
 
     @Test
     public void sqlKitStillReturnsNullForUnknownSqlId() {
-        assertNull(sqlKit.getSqlParaById("user.missing", 123));
-        assertNull(sqlKit.getSqlParaById("user.missing", Kv.of("id", 123)));
+        assertNull(sqlKit.renderById("user.missing", 123));
+        assertNull(sqlKit.renderById("user.missing", Kv.of("id", 123)));
+    }
+
+    @Test
+    public void jdbcKitRendersInlineAndRegisteredSqlWithBothParameterTypes() {
+        DbConfig config = new DbConfig("jdbc", new NullDataSource() {
+            @Override
+            public Connection getConnection() {
+                return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(),
+                        new Class<?>[]{Connection.class}, (proxy, method, args) -> null);
+            }
+        });
+        String positional = "SELECT #para(0)";
+        String named = "SELECT #para(id)";
+        config.getSqlKit().addSql("positional", positional);
+        config.getSqlKit().addSql("named", named);
+
+        new Dao(config).call((conn, kit) -> {
+            assertEquals(Collections.singletonList("Alice"), kit.render(positional, "Alice").getPara());
+            assertEquals(Collections.singletonList(1), kit.render(named, Kv.of("id", 1)).getPara());
+            assertEquals(Collections.singletonList("Bob"), kit.renderById("positional", "Bob").getPara());
+            assertEquals(Collections.singletonList(2), kit.renderById("named", Kv.of("id", 2)).getPara());
+            return null;
+        });
     }
 
     @Test
     public void skippedWhereDoesNotAffectNextQueryUsingSameMap() {
         Kv filter = Kv.of("age", 18);
-        sqlKit.getSqlPara("SELECT * FROM users #where(name, '=', name)", filter);
+        sqlKit.render("SELECT * FROM users #where(name, '=', name)", filter);
 
-        SqlPara result = sqlKit.getSqlPara("SELECT * FROM users WHERE active = 1 #and(age, '>', age)", filter);
+        SqlPara result = sqlKit.render("SELECT * FROM users WHERE active = 1 #and(age, '>', age)", filter);
 
         assertEquals("SELECT * FROM users WHERE active = 1 AND age > ?", result.getSql());
         assertEquals(Collections.singletonList(18), result.getPara());
@@ -113,7 +137,7 @@ public class SqlKitTest {
         Kv original = Kv.of().set(filter);
         String sql = "SELECT * FROM users #where(id, 'between', range)";
 
-        assertThrows(TemplateException.class, () -> sqlKit.getSqlPara(sql, filter));
+        assertThrows(TemplateException.class, () -> sqlKit.render(sql, filter));
         assertEquals(original, filter);
     }
 
@@ -124,8 +148,8 @@ public class SqlKitTest {
         Map<?, ?> filter = Collections.unmodifiableMap(Kv.of("age", 18)
                 .set("orderBy", Kv.of("field", "age").set("order", "desc")));
 
-        SqlPara first = sqlKit.getSqlPara("users", sql, filter);
-        SqlPara second = sqlKit.getSqlParaById("users", Collections.singletonMap("name", "James"));
+        SqlPara first = sqlKit.renderWithId("users", sql, filter);
+        SqlPara second = sqlKit.renderById("users", Collections.singletonMap("name", "James"));
 
         assertEquals("SELECT * FROM users WHERE age > ? ORDER BY age DESC", first.getSql().replaceAll("\\s+", " "));
         assertEquals(Collections.singletonList(18), first.getPara());
@@ -137,9 +161,9 @@ public class SqlKitTest {
     @Test
     public void plainSqlBindsOriginalArgumentsOnEveryRenderPath() {
         String sql = "SELECT * FROM users WHERE id = ? AND name = ? /* ? */";
-        SqlPara direct = sqlKit.getSqlPara(sql, 1, "Alice");
-        SqlPara cached = sqlKit.getSqlPara("plain", sql, 2, "Bob");
-        SqlPara byId = sqlKit.getSqlParaById("plain", 3, null);
+        SqlPara direct = sqlKit.render(sql, 1, "Alice");
+        SqlPara cached = sqlKit.renderWithId("plain", sql, 2, "Bob");
+        SqlPara byId = sqlKit.renderById("plain", 3, null);
 
         assertEquals(sql, direct.getSql());
         assertEquals(Arrays.asList(1, "Alice"), direct.getPara());
@@ -152,7 +176,7 @@ public class SqlKitTest {
     public void stringArgumentsBindAsValuesInPlainSqlAndTemplates() {
         String sql = "SELECT * FROM users WHERE name = ?";
         SqlPara plain = dao.sql(sql, "Alice").sqlPara();
-        SqlPara direct = sqlKit.getSqlPara(sql, new Object[]{"Alice"});
+        SqlPara direct = sqlKit.render(sql, "Alice");
         SqlPara template = dao.sql("SELECT * FROM users WHERE name = #para(0)", "Alice").sqlPara();
 
         assertEquals(sql, direct.getSql());
@@ -163,11 +187,35 @@ public class SqlKitTest {
     }
 
     @Test
+    public void directTemplateBindsLeadingStringWithAdditionalArguments() {
+        String sql = "SELECT * FROM users WHERE name = #para(0) AND age > #para(1)";
+        SqlPara result = sqlKit.render(sql, "Alice", 18);
+
+        assertEquals("SELECT * FROM users WHERE name = ? AND age > ?", result.getSql());
+        assertEquals(Arrays.asList("Alice", 18), result.getPara());
+        assertNull(sqlKit.renderById(sql));
+    }
+
+    @Test
+    public void renderWithIdReusesTemplateAndBindsEachCallsArguments() {
+        String sql = "SELECT * FROM users WHERE name = ?";
+        SqlPara first = sqlKit.renderWithId("byName", sql, "Alice");
+        SqlPara second = sqlKit.renderWithId("byName", "SELECT 1", "Bob");
+        SqlPara byId = sqlKit.renderById("byName", "Carol");
+
+        assertEquals(sql, second.getSql());
+        assertEquals(sql, byId.getSql());
+        assertEquals(Collections.singletonList("Alice"), first.getPara());
+        assertEquals(Collections.singletonList("Bob"), second.getPara());
+        assertEquals(Collections.singletonList("Carol"), byId.getPara());
+    }
+
+    @Test
     public void positionalParametersFollowDirectiveOrderAndMayBeRepeated() {
         String sql = "SELECT * FROM users WHERE id = #P(1) AND age > #para(0) AND owner = #p(1)";
-        SqlPara direct = sqlKit.getSqlPara(sql, 18, 1);
-        SqlPara cached = sqlKit.getSqlPara("users", sql, 20, 2);
-        SqlPara byId = sqlKit.getSqlParaById("users", 22, 3);
+        SqlPara direct = sqlKit.render(sql, 18, 1);
+        SqlPara cached = sqlKit.renderWithId("users", sql, 20, 2);
+        SqlPara byId = sqlKit.renderById("users", 22, 3);
 
         assertEquals("SELECT * FROM users WHERE id = ? AND age > ? AND owner = ?", direct.getSql());
         assertEquals(Arrays.asList(1, 18, 1), direct.getPara());
@@ -178,7 +226,7 @@ public class SqlKitTest {
     @Test
     public void registeringSqlDefersBindingUntilExecution() {
         sqlKit.addSql("users", "SELECT * FROM users WHERE id IN #para(0, 'in') AND name LIKE #para(1, 'like')");
-        SqlPara result = sqlKit.getSqlParaById("users", Arrays.asList(1, 2), "abc");
+        SqlPara result = sqlKit.renderById("users", Arrays.asList(1, 2), "abc");
 
         assertEquals("SELECT * FROM users WHERE id IN (?, ?) AND name LIKE ?", result.getSql());
         assertEquals(Arrays.asList(1, 2, "%abc%"), result.getPara());
@@ -188,13 +236,13 @@ public class SqlKitTest {
     public void includeCanCacheAnotherSqlWithTheSameHashCode() {
         // "Aa" 和 "BB" 的 hashCode 相同，加载 #include 时会写入同一个缓存桶
         sqlKit.getEngine().setSourceFactory((path, file, encoding) -> {
-            String sql = sqlKit.getSqlPara("BB", "SELECT * FROM users").getSql();
+            String sql = sqlKit.renderWithId("BB", "SELECT * FROM users").getSql();
             return new StringSource(sql, file);
         });
         sqlKit.addSql("Aa", "#include('base.sql') WHERE id = #para(0)");
 
-        assertEquals("SELECT * FROM users WHERE id = ?", sqlKit.getSqlParaById("Aa", 1).getSql());
-        assertEquals("SELECT * FROM users", sqlKit.getSqlParaById("BB").getSql());
+        assertEquals("SELECT * FROM users WHERE id = ?", sqlKit.renderById("Aa", 1).getSql());
+        assertEquals("SELECT * FROM users", sqlKit.renderById("BB").getSql());
     }
 
     @Test
@@ -212,19 +260,19 @@ public class SqlKitTest {
     @Test
     public void positionalParametersAreIndependentOfTemplateVariables() {
         String sql = "#set(_PARA_ARRAY_ = [99]) SELECT #para(0)";
-        assertEquals(Collections.singletonList(7), sqlKit.getSqlPara(sql, 7).getPara());
+        assertEquals(Collections.singletonList(7), sqlKit.render(sql, 7).getPara());
 
         Map<String, Object[]> data = Collections.singletonMap("_PARA_ARRAY_", new Object[]{99});
-        assertThrows(TemplateException.class, () -> sqlKit.getSqlPara("SELECT #para(0)", data));
-        assertThrows(TemplateException.class, () -> sqlKit.getSqlPara("SELECT #para(1)", 7));
+        assertThrows(TemplateException.class, () -> sqlKit.render("SELECT #para(0)", data));
+        assertThrows(TemplateException.class, () -> sqlKit.render("SELECT #para(1)", 7));
     }
 
     @Test
     public void functionsAndLoopsShareOnlyTheCurrentCallsArguments() {
         String sql = "#define byId()#para(1)#end\n"
                 + "SELECT #@byId() #for(i : [1, 2]), #p(0)#end";
-        SqlPara first = sqlKit.getSqlPara("repeat", sql, 7, 8);
-        SqlPara second = sqlKit.getSqlParaById("repeat", 9, 10);
+        SqlPara first = sqlKit.renderWithId("repeat", sql, 7, 8);
+        SqlPara second = sqlKit.renderById("repeat", 9, 10);
 
         assertEquals(Arrays.asList(8, 7, 7), first.getPara());
         assertEquals(Arrays.asList(10, 9, 9), second.getPara());
@@ -284,7 +332,7 @@ public class SqlKitTest {
         Kv filter = Kv.of("ids", Collections.emptyList()).set("ages", Arrays.asList(null, 30))
                 .set("deleted", null).set("scores", new int[]{80, 90}).set("roles", Arrays.asList("a", "b"));
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("SELECT * FROM users WHERE deleted IS NULL AND score BETWEEN ? AND ? AND role IN(?, ?)",
                 result.getSql().replaceAll("\\s+", " "));
@@ -323,7 +371,7 @@ public class SqlKitTest {
                 + "#and(nickname, 'like', pattern) #and(address, 'not like', excluded)";
         Kv filter = Kv.of("pattern", "A_B").set("excluded", "test%");
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("SELECT * FROM users WHERE name LIKE ? AND email NOT LIKE ? "
                 + "AND nickname LIKE ? AND address NOT LIKE ?", result.getSql());
@@ -333,7 +381,7 @@ public class SqlKitTest {
     @Test
     public void rawLikeOperatorsBindNumbersAsStrings() {
         String sql = "SELECT * FROM users #where(code, 'like raw', code) #and(code, 'not like raw', excluded)";
-        SqlPara result = sqlKit.getSqlPara(sql, Kv.of("code", 123).set("excluded", 456L));
+        SqlPara result = sqlKit.render(sql, Kv.of("code", 123).set("excluded", 456L));
 
         assertEquals(Arrays.asList("123", "456"), result.getPara());
     }
@@ -344,7 +392,7 @@ public class SqlKitTest {
                 + "#and(email, 'ends with', q) #and(nickname, 'like', q) #and(address, 'like raw', q)";
         Map<String, String> filter = Collections.singletonMap("q", "a_b%[x]");
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("SELECT * FROM users WHERE name LIKE ? ESCAPE '[' AND code LIKE ? ESCAPE '[' "
                 + "AND email LIKE ? ESCAPE '[' AND nickname LIKE ? AND address LIKE ?", result.getSql());
@@ -355,8 +403,8 @@ public class SqlKitTest {
     @Test
     public void cachedLiteralConditionsKeepTheSameSqlForPlainAndSpecialText() {
         String sql = "SELECT * FROM users #where(name, 'not contains', q)";
-        SqlPara plain = sqlKit.getSqlPara("exclude", sql, Kv.of("q", "abc"));
-        SqlPara special = sqlKit.getSqlParaById("exclude", Kv.of("q", "[a-z]"));
+        SqlPara plain = sqlKit.renderWithId("exclude", sql, Kv.of("q", "abc"));
+        SqlPara special = sqlKit.renderById("exclude", Kv.of("q", "[a-z]"));
 
         assertEquals("SELECT * FROM users WHERE name NOT LIKE ? ESCAPE '['", plain.getSql());
         assertEquals(plain.getSql(), special.getSql());
@@ -370,7 +418,7 @@ public class SqlKitTest {
                 + "#AND(email, 'NOT ENDS WITH', suffix)";
         Kv filter = Kv.of("prefix", "test_").set("suffix", "100%");
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("SELECT * FROM users WHERE name NOT LIKE ? ESCAPE '[' AND email NOT LIKE ? ESCAPE '['",
                 result.getSql());
@@ -383,7 +431,7 @@ public class SqlKitTest {
                 + "#and(state, '=', state) #and(email, 'ends with', suffix)";
         Kv filter = Kv.of("q", null).set("excluded", "").set("state", 1).set("suffix", "@example.org");
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("SELECT * FROM users WHERE state = ? AND email LIKE ? ESCAPE '['",
                 result.getSql().replaceAll("\\s+", " "));
@@ -396,7 +444,7 @@ public class SqlKitTest {
                 + "#and(name, 'like raw', prefix) #and(email, 'not like raw', suffix)";
         Kv filter = Kv.of("prefix", null).set("suffix", "");
 
-        SqlPara result = sqlKit.getSqlPara(sql, filter);
+        SqlPara result = sqlKit.render(sql, filter);
 
         assertEquals("select * from users", result.getSql().trim());
         assertTrue(result.getPara() == null || result.getPara().isEmpty());

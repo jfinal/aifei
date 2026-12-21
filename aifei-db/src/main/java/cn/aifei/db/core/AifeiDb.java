@@ -197,8 +197,8 @@ public class AifeiDb {
      * 热加载逻辑：
      * 1: ClassPathSourceFactory 为 Engine 的默认配置，所以默认不支持热加载，需配置为 FileSourceFactory 才支持。
      * 2: 所谓外部 sql 文件热加载，是指在程序运行时，外部 sql 文件内容被修改后是否重新加载、解析、生效。
-     * 3: 仅支持 getSqlParaById(...) 进行热加载，该方法对应外部文中的 sql。
-     * 4: 不支持 getSqlPara(...) 的热加载，该方法对应 Java 源码内的 sql。
+     * 3: 仅 renderById(...) 支持热加载外部文件中的 sql。
+     * 4: render(...) 和 renderWithId(...) 对应 Java 源码内的 sql，不支持热加载。
      *</pre>
      */
     public AifeiDb setSqlFileHotReloading(boolean enable) {

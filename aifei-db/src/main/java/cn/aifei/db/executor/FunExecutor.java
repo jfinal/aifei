@@ -37,8 +37,7 @@ import java.util.Map;
 public class FunExecutor {
 
     /**
-     * 提供 getSqlPara、getSqlParaById 方法获取 enjoy sql，提供 getRowList(ResultSet) 方法
-     * 将 ResultSet 转换为 Row 对象
+     * 通过 render、renderById 渲染 SQL，通过 getRowList 将 ResultSet 转换为 Row 列表。
      */
     public static class JdbcKit {
         private final AifeiDao<?, ?> dao;
@@ -47,20 +46,20 @@ public class FunExecutor {
             this.dao = dao;
         }
 
-        public SqlPara getSqlPara(String sql, Object... paras) {
-            return dao.config().getSqlKit().getSqlPara(sql, paras);
+        public SqlPara render(String sql, Object... paras) {
+            return dao.config().getSqlKit().render(sql, paras);
         }
 
-        public SqlPara getSqlPara(String sql, Map<?, ?> data) {
-            return dao.config().getSqlKit().getSqlPara(sql, data);
+        public SqlPara render(String sql, Map<?, ?> data) {
+            return dao.config().getSqlKit().render(sql, data);
         }
 
-        public SqlPara getSqlParaById(String sqlId, Object... paras) {
-            return dao.config().getSqlKit().getSqlParaById(sqlId, paras);
+        public SqlPara renderById(String sqlId, Object... paras) {
+            return dao.config().getSqlKit().renderById(sqlId, paras);
         }
 
-        public SqlPara getSqlParaById(String sqlId, Map<?, ?> data) {
-            return dao.config().getSqlKit().getSqlParaById(sqlId, data);
+        public SqlPara renderById(String sqlId, Map<?, ?> data) {
+            return dao.config().getSqlKit().renderById(sqlId, data);
         }
 
         public void fillStatement(PreparedStatement pst, List<?> paras) throws SQLException {

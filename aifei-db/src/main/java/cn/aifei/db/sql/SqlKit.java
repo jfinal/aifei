@@ -42,11 +42,11 @@ public class SqlKit {
     private final String configName;
     private final Engine engine;
 
-    // getSqlParaById 支持外部 sql 文件
+    // renderById 支持外部 sql 文件
     private final List<String> sqlFileList = new ArrayList<>();
     private final Map<String, Template> sqlFromSqlFile = new ConcurrentHashMap<>();
 
-    // getSqlPara、与 getSqlParaById 共享缓存对象 cache
+    // renderWithId 与 renderById 共享模板缓存
     private final Map<String, Template> cache = new ConcurrentHashMap<>(1024);
 
     public SqlKit(String configName) {
@@ -91,8 +91,8 @@ public class SqlKit {
      * 热加载逻辑：
      * 1: ClassPathSourceFactory 为 Engine 的默认配置，所以默认不支持热加载，需配置为 FileSourceFactory 才支持。
      * 2: 所谓外部 sql 文件热加载，是指在程序运行时，外部 sql 文件内容被修改后是否重新加载、解析、生效。
-     * 3: 仅支持 getSqlParaById(...) 进行热加载，该方法对应外部文中的 sql。
-     * 4: 不支持 getSqlPara(...) 的热加载，该方法对应 Java 源码内的 sql。
+     * 3: 仅 renderById(...) 支持热加载外部文件中的 sql。
+     * 4: render(...) 和 renderWithId(...) 对应 Java 源码内的 sql，不支持热加载。
      *</pre>
      */
     public void setSqlFileHotReloading(boolean enable) {
@@ -259,7 +259,7 @@ public class SqlKit {
         return list.length() > 0;
     }
 
-    private SqlPara render(Template template, String sqlId, Map<?, ?> data, Object[] paras) {
+    private SqlPara doRender(Template template, String sqlId, Map<?, ?> data, Object[] paras) {
         if (template == null) {
             return null;
         }
@@ -277,7 +277,7 @@ public class SqlKit {
     }
 
     /**
-     * 通过 sqlId 获取 SqlPara 对象
+     * 按 sqlId 查找并渲染 SQL 模板，找不到时返回 null。
      * <pre>
      *    例子：
      *    1：sql 定义
@@ -287,16 +287,16 @@ public class SqlKit {
      *
      *    2：java 代码
      *       Kv cond = Kv.of("id", 123).set("age", 18);
-     *       getSqlParaById("sqlId", cond);
+     *       renderById("sqlId", cond);
      * </pre>
      */
-    public SqlPara getSqlParaById(String sqlId, Map<?, ?> data) {
+    public SqlPara renderById(String sqlId, Map<?, ?> data) {
         Objects.requireNonNull(data, "SQL parameter map can not be null.");
-        return render(getSqlTemplate(sqlId), sqlId, data, null);
+        return doRender(getSqlTemplate(sqlId), sqlId, data, null);
     }
 
     /**
-     * 通过 sqlId 获取 SqlPara 对象
+     * 按 sqlId 查找并渲染 SQL 模板，找不到时返回 null。
      * <pre>
      * 例子：
      *    1：sql 定义
@@ -305,11 +305,11 @@ public class SqlKit {
      *       #end
      *
      *    2：java 代码
-     *       getSqlParaById("sqlId", 123, 456);
+     *       renderById("sqlId", 123, 456);
      * </pre>
      */
-    public SqlPara getSqlParaById(String sqlId, Object... paras) {
-        return render(getSqlTemplate(sqlId), sqlId, null, paras);
+    public SqlPara renderById(String sqlId, Object... paras) {
+        return doRender(getSqlTemplate(sqlId), sqlId, null, paras);
     }
 
     public Set<Map.Entry<String, Template>> getSqlMapEntrySet() {
@@ -323,52 +323,50 @@ public class SqlKit {
     // ------------------------------------------------------------------------------
 
     /**
-     * 通过 String 内容获取 SqlPara 对象
+     * 按 sqlId 缓存并渲染 SQL 模板。已有同名模板时复用该模板，忽略 content。
      *
      * <pre>
      * 例子：
      *     String content = "select * from user where id = #para(id)";
-     *     SqlPara sqlPara = getSqlPara("user.list", content, Kv.of("id", 123));
+     *     SqlPara sqlPara = renderWithId("user.list", content, Kv.of("id", 123));
      *
      * 特别注意：content 参数中不能包含 #sql 指令
      * </pre>
      */
-    public SqlPara getSqlPara(String sqlId, String content, Map<?, ?> data) {
+    public SqlPara renderWithId(String sqlId, String content, Map<?, ?> data) {
         Objects.requireNonNull(data, "SQL parameter map can not be null.");
-        return render(getSqlTemplate(sqlId, content), sqlId, data, null);
+        return doRender(getSqlTemplate(sqlId, content), sqlId, data, null);
     }
 
     /**
-     * 通过 String 内容获取 SqlPara 对象
+     * 按 sqlId 缓存并渲染 SQL 模板。已有同名模板时复用该模板，忽略 content。
      *
      * <pre>
      * 例子：
      *     String content = "select * from user where id = #para(0)";
-     *     SqlPara sqlPara = getSqlPara("user.list", content, 123);
+     *     SqlPara sqlPara = renderWithId("user.list", content, 123);
      *
      * 特别注意：content 参数中不能包含 #sql 指令
      * </pre>
      */
-    public SqlPara getSqlPara(String sqlId, String content, Object... paras) {
-        return render(getSqlTemplate(sqlId, content), sqlId, null, paras);
+    public SqlPara renderWithId(String sqlId, String content, Object... paras) {
+        return doRender(getSqlTemplate(sqlId, content), sqlId, null, paras);
     }
 
     // ------------------------------------------------------------------------------
 
     /**
-     * 无 sqlId 参数，每次 Enjoy 解析 sql 获取 Template
+     * 无 sqlId 参数，直接使用 data 中的命名参数渲染 SQL。
      */
-    public SqlPara getSqlPara(String sql, Map<?, ?> data) {
+    public SqlPara render(String sql, Map<?, ?> data) {
         Objects.requireNonNull(data, "SQL parameter map can not be null.");
-        return render(engine.getTemplateByString(sql), null, data, null);
+        return doRender(engine.getTemplateByString(sql), null, data, null);
     }
 
     /**
-     * 无 sqlId 参数，直接渲染 SQL。第一个位置参数是 String 时，使用
-     * {@code getSqlPara(sql, new Object[]{name})}，避免匹配带 sqlId 的重载。
-     * 通过 Db.sql(sql, name) 调用时无需包装。
+     * 无 sqlId 参数，直接渲染 SQL 并绑定位置参数。
      */
-    public SqlPara getSqlPara(String sql, Object... paras) {
-        return render(engine.getTemplateByString(sql), null, null, paras);
+    public SqlPara render(String sql, Object... paras) {
+        return doRender(engine.getTemplateByString(sql), null, null, paras);
     }
 }
