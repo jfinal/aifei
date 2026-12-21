@@ -203,7 +203,7 @@ public class UserService {
 }
 ```
 
-In a web application, you can invoke the code above directly by visiting `/user?id=...`.
+In a web application, you can invoke the code above directly by visiting `/user/getById?id=...`.
 
 Note: Aifei is a general-purpose server-side framework. It is not limited to web systems; the web is just one of its use cases.
 

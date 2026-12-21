@@ -203,7 +203,7 @@ public class UserService {
 }
 ```
 
-在 Web 场景下，以上代码可通过访问 `/user?id=...` 直接调用。
+在 Web 场景下，以上代码可通过访问 `/user/getById?id=...` 直接调用。
 
 注：Aifei 是通用服务端框架，不限定于 Web 系统，Web 只是应用场景之一。
 
