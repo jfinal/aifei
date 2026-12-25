@@ -151,6 +151,8 @@ public class AppConfig implements AifeiConfig<In, Out> {
 }
 ```
 
+Upload and download directories default to `appHome/upload` and `appHome/download`. Both `settings.setUploadPath(...)` and `settings.setDownloadPath(...)` resolve relative paths against the application root (`appHome`) and accept absolute paths directly.
+
 ### Startup
 
 Call `Aifei.start(...)` in the `main` method to start the application:

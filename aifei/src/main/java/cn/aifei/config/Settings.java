@@ -129,21 +129,14 @@ public class Settings<I extends Input, O extends Output> {
     }
 
     /**
-     * 配置文件上传路径，默认值为 "upload"。
+     * 配置上传目录，默认为 "upload"。
+     * 相对路径基于应用根目录 appHome 解析，绝对路径直接使用。
      *
      * <pre>
-     * 上传路径配置设计：
-     *  1: 不以字符 '/' 打头的配置为相对路径，是指相对于 webRootPath 的路径，通常是指相对于 webapp 目录的路径。
-     *  2: 以字符 '/' 打头的配置为绝对路径，便于配置到项目之外的路径。
-     *  3: 支持使用 ".." 配置为 webRootPath 的父路径，例如 "../upload" 将上传路径配置为与 webapp 平级。
-     *  注: Windows 系统绝对路径以 "盘符" 打头，上述中的字符 '/' 仅针对 Windows 以外的系统。
-     *
-     * 例子：
-     *  // 配置上传路径与 webapp 处理同一级目录，一般用于部署环境
-     *  settings.setUploadPath("../upload");
-     *
-     *  // 配置上传路径在 webapp 的上一级目录
-     *  settings.setUploadPath("../../upload");
+     * 假设 appHome 为 /opt/myapp
+     *   "data/upload"  ->  /opt/myapp/data/upload
+     *   "../upload"    ->  /opt/upload
+     *   "/data/upload" ->  /data/upload
      * </pre>
      */
     public void setUploadPath(String uploadPath) {
@@ -152,21 +145,14 @@ public class Settings<I extends Input, O extends Output> {
     }
 
     /**
-     * 配置文件下载路径，默认值为 "download"。
+     * 配置下载目录，默认为 "download"。
+     * 相对路径基于应用根目录 appHome 解析，绝对路径直接使用。
      *
      * <pre>
-     * 下载路径配置设计：
-     *  1: 不以字符 '/' 打头的配置为相对路径，是指相对于 webRootPath 的路径，通常是指相对于 webapp 目录的路径。
-     *  2: 以字符 '/' 打头的配置为绝对路径，便于配置到项目之外的路径。
-     *  3: 支持使用 ".." 配置为 webRootPath 的父路径，例如 "../download" 将下载路径配置为与 webapp 平级。
-     *  注: Windows 系统绝对路径以 "盘符" 打头，上述中的字符 '/' 仅针对 Windows 以外的系统。
-     *
-     * 例子：
-     *  // 配置下载路径与 webapp 处理同一级目录，一般用于部署环境
-     *  settings.setDownloadPath("../download");
-     *
-     *  // 配置下载路径在 webapp 的上一级目录
-     *  settings.setDownloadPath("../../download");
+     * 假设 appHome 为 /opt/myapp
+     *   "data/download"  ->  /opt/myapp/data/download
+     *   "../download"    ->  /opt/download
+     *   "/data/download" ->  /data/download
      * </pre>
      */
     public void setDownloadPath(String downloadPath) {

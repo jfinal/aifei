@@ -145,8 +145,8 @@ public class PathUtil {
      */
     private synchronized static Path resolveUploadPath() {
         if (uploadPath == null) {
-            Path up = Aifei.getSettings().getUploadPath();
-            uploadPath = getWebRootPath().resolve(up).toAbsolutePath().normalize();
+            Path path = Aifei.getSettings().getUploadPath();
+            uploadPath = getAppHome().resolve(path).normalize();
         }
         return uploadPath;
     }
@@ -156,8 +156,8 @@ public class PathUtil {
      */
     private synchronized static Path resolveDownloadPath() {
         if (downloadPath == null) {
-            Path dp = Aifei.getSettings().getDownloadPath();
-            downloadPath = getWebRootPath().resolve(dp).toAbsolutePath().normalize();
+            Path path = Aifei.getSettings().getDownloadPath();
+            downloadPath = getAppHome().resolve(path).normalize();
         }
         return downloadPath;
     }
@@ -184,8 +184,7 @@ public class PathUtil {
     }
 
     /**
-     * 获取文件上传路径。
-     * 注意：必须在系统启动完之后调用才能获取到正确的值。
+     * 获取上传目录的绝对路径，请在系统启动后调用。
      */
     public static Path getUploadPath() {
         if (uploadPath == null) {
@@ -195,8 +194,7 @@ public class PathUtil {
     }
 
     /**
-     * 获取文件下载路径。
-     * 注意：必须在系统启动完之后调用才能获取到正确的值。
+     * 获取下载目录的绝对路径，请在系统启动后调用。
      */
     public static Path getDownloadPath() {
         if (downloadPath == null) {

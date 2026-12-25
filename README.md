@@ -151,6 +151,8 @@ public class AppConfig implements AifeiConfig<In, Out> {
 }
 ```
 
+上传和下载目录默认为 `appHome/upload` 和 `appHome/download`。通过 `settings.setUploadPath(...)` 和 `settings.setDownloadPath(...)` 配置时，相对路径基于应用根目录 `appHome` 解析，绝对路径直接使用。
+
 ### 启动
 
 main 方法中调用 Aifei.start(...) 即可启动：
