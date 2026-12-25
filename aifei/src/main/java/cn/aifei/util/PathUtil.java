@@ -146,7 +146,8 @@ public class PathUtil {
     private synchronized static Path resolveUploadPath() {
         if (uploadPath == null) {
             Path path = Aifei.getSettings().getUploadPath();
-            uploadPath = getAppHome().resolve(path).normalize();
+            // Windows 下跨盘符解析 D:upload 时，resolve() 可能仍返回相对路径
+            uploadPath = getAppHome().resolve(path).toAbsolutePath().normalize();
         }
         return uploadPath;
     }
@@ -157,7 +158,8 @@ public class PathUtil {
     private synchronized static Path resolveDownloadPath() {
         if (downloadPath == null) {
             Path path = Aifei.getSettings().getDownloadPath();
-            downloadPath = getAppHome().resolve(path).normalize();
+            // Windows 下跨盘符解析 D:download 时，resolve() 可能仍返回相对路径
+            downloadPath = getAppHome().resolve(path).toAbsolutePath().normalize();
         }
         return downloadPath;
     }
