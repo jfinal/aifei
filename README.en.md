@@ -456,6 +456,8 @@ The constants `SqlKit.PARA_ARRAY_KEY`, `SqlKit.SQL_PARA_KEY`, and `WhereDirectiv
     });
 ```
 
+`Db.transaction(atom)` uses the configured isolation level. To specify an isolation level for this transaction, use `Db.transaction(Isolation.READ_COMMITTED, atom)`. Both overloads support `tx.onCommitSuccess(...)`. Callbacks run only after the outermost transaction commits successfully.
+
 ### Batch Operations
 
 Aifei's batch operations support Row / Model objects with different parameter names and counts, resolving a longstanding limitation in JFinal:

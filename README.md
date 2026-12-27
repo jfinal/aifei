@@ -456,6 +456,8 @@ Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
     });
 ```
 
+`Db.transaction(atom)` 使用配置的默认隔离级别。要为本次事务指定隔离级别，可用 `Db.transaction(Isolation.READ_COMMITTED, atom)`。两种写法都支持 `tx.onCommitSuccess(...)`，回调仅在最外层事务提交成功后执行。
+
 ### 批量操作
 
 Aifei 的批量操作支持 Row / Model 参数名、参数数量都不相同的场景，完美解决 JFinal 遗留问题：

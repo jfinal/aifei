@@ -19,6 +19,7 @@ package cn.aifei.db.transaction;
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.argument.Argument;
+import cn.aifei.db.core.Db;
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
 import cn.aifei.log.Log;
@@ -38,6 +39,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
@@ -90,6 +92,41 @@ public class TransactionalTest {
         Transactional.THREAD_LOCAL.remove();
         DbKit.removeThreadLocalConfig();
         DbKit.setDbUseThreadLocalConfig(false);
+    }
+
+    /** 指定隔离级别只影响本次事务，提交成功后执行一次回调。 */
+    @Test
+    public void dbTransactionUsesExplicitIsolationAndRunsCallbackAfterCommit() {
+        Isolation defaultIsolation = DbKit.getConfig().getTransactionIsolation();
+        connection.isolation = Connection.TRANSACTION_SERIALIZABLE;
+        AtomicInteger callbacks = new AtomicInteger();
+
+        String result = Db.transaction(Isolation.READ_COMMITTED, tx -> {
+            assertEquals(Connection.TRANSACTION_READ_COMMITTED, tx.getConnection().getTransactionIsolation());
+            tx.onCommitSuccess(() -> {
+                assertEquals(1, connection.commitCount);
+                callbacks.incrementAndGet();
+            });
+            return "committed";
+        });
+
+        assertEquals("committed", result);
+        assertEquals(1, callbacks.get());
+        assertEquals(Connection.TRANSACTION_SERIALIZABLE, connection.isolation);
+        assertSame(defaultIsolation, DbKit.getConfig().getTransactionIsolation());
+    }
+
+    /** 显式回滚时跳过提交成功回调。 */
+    @Test
+    public void dbTransactionWithExplicitIsolationSkipsCallbackOnRollback() {
+        Db.transaction(Isolation.READ_COMMITTED, tx -> {
+            tx.onCommitSuccess(() -> fail("Callback must not run after rollback"));
+            tx.rollback();
+            return null;
+        });
+
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
     }
 
     @Test

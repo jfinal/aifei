@@ -18,6 +18,7 @@ package cn.aifei.db.core;
 
 import cn.aifei.db.executor.FunExecutor.*;
 import cn.aifei.db.transaction.Atom;
+import cn.aifei.db.transaction.Isolation;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -541,5 +542,10 @@ public class Db {
      */
     public static <R> R transaction(Atom<R> atom) {
         return use().transaction(atom);
+    }
+
+    /** 使用指定的隔离级别执行事务 */
+    public static <R> R transaction(Isolation isolation, Atom<R> atom) {
+        return use().transaction(isolation, atom);
     }
 }
