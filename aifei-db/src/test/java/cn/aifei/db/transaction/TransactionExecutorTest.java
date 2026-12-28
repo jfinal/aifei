@@ -81,6 +81,7 @@ public class TransactionExecutorTest {
             assertTrue(tx.canCommit());
             assertTrue(fixture.config.getTransactionKit().isInTransaction());
             assertSame(fixture.connectionProxy, tx.getConnection());
+            assertSame(Isolation.REPEATABLE_READ, tx.getIsolation());
             assertSame(fixture.connectionProxy, fixture.config.getConnection());
             return "committed";
         });
@@ -181,9 +182,11 @@ public class TransactionExecutorTest {
             fixture.executor.execute(fixture.config, Isolation.READ_UNCOMMITTED, inner -> {
                 assertSame(outer, inner);
                 assertSame(fixture.connectionProxy, inner.getConnection());
+                assertSame(Isolation.READ_COMMITTED, inner.getIsolation());
                 return null;
             });
             fixture.executor.execute(fixture.config, Isolation.SERIALIZABLE, inner -> null);
+            assertSame(Isolation.SERIALIZABLE, outer.getIsolation());
             return null;
         });
 

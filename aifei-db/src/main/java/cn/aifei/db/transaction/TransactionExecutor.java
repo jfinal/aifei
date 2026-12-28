@@ -47,7 +47,7 @@ public class TransactionExecutor {
         boolean transactionInitialized = false;
         try {
             connection = config.getDataSource().getConnection();
-            transaction = new Transaction<>(connection, isolation.level);
+            transaction = new Transaction<>(connection, isolation);
             transaction.begin();
             transactionKit.setTransaction(transaction);
             transactionInitialized = true;
@@ -143,7 +143,7 @@ public class TransactionExecutor {
         Function<Exception, R> upperLevelOnException = transaction.getAndRemoveOnException();
 
         try {
-            transaction.setIsolationForNestedTransaction(isolation.level);
+            transaction.setIsolationForNestedTransaction(isolation);
 
             R ret = atom.run(transaction);
             // 若返回值类型实现了 RollbackDecision 接口，则根据其 shouldRollback() 返回值决定是否回滚事务

@@ -57,7 +57,7 @@ public class Transaction<R> {
     private boolean rollbackOnly = false;
 
     // 当前事务要求的隔离级别，嵌套事务可能提升该值
-    private int currentIsolation;
+    private Isolation isolation;
 
     // 开始事务前的连接状态，用于 end() 恢复
     private Integer originalIsolation;
@@ -72,12 +72,15 @@ public class Transaction<R> {
     // 事务提交成功后的回调。不提供 onBeforeCommit 回调，提交前的代码（包括回滚事务）可直接写在事务中，无需该回调
     private List<Runnable> onCommitSuccessList;
 
-    public Transaction(Connection connection, int isolation) {
+    public Transaction(Connection connection, Isolation isolation) {
         if (connection == null) {
             throw new IllegalArgumentException("connection can not be null.");
         }
+        if (isolation == null) {
+            throw new IllegalArgumentException("isolation can not be null.");
+        }
         this.connection = connection;
-        this.currentIsolation = isolation;
+        this.isolation = isolation;
     }
 
     /**
@@ -90,6 +93,13 @@ public class Transaction<R> {
     public Connection getConnection() {
         checkOperationAllowed();
         return connection;
+    }
+
+    /**
+     * 获取当前事务的隔离级别，嵌套事务可能提升该级别
+     */
+    public Isolation getIsolation() {
+        return isolation;
     }
 
     /**
@@ -107,8 +117,8 @@ public class Transaction<R> {
         originalIsolation = connection.getTransactionIsolation();
 
         // 比较运算符使用 != 而非 < ，用于支持隔离级别降级
-        if (originalIsolation != currentIsolation) {
-            connection.setTransactionIsolation(currentIsolation);
+        if (originalIsolation != isolation.level) {
+            connection.setTransactionIsolation(isolation.level);
         }
 
         originalAutoCommit = connection.getAutoCommit();
@@ -121,15 +131,15 @@ public class Transaction<R> {
      * <p>
      * 注意：本方法仅允许嵌套事务使用
      */
-    void setIsolationForNestedTransaction(int isolation) throws SQLException {
+    void setIsolationForNestedTransaction(Isolation isolation) throws SQLException {
         if (state != State.ACTIVE) {
             return;
         }
 
         // 比较运算符使用 < 而非 != ，嵌套事务隔离级别 "不允许" 降级
-        if (this.currentIsolation < isolation) {
-            this.currentIsolation = isolation;
-            connection.setTransactionIsolation(isolation);
+        if (this.isolation.level < isolation.level) {
+            this.isolation = isolation;
+            connection.setTransactionIsolation(isolation.level);
         }
     }
 
@@ -221,7 +231,7 @@ public class Transaction<R> {
         }
 
         // 恢复为 originalIsolation
-        if (originalIsolation != null && originalIsolation != currentIsolation) {
+        if (originalIsolation != null && originalIsolation != isolation.level) {
             connection.setTransactionIsolation(originalIsolation);
         }
     }
