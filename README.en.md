@@ -466,6 +466,8 @@ Nested calls on the same thread with the same `DbConfig` share one transaction. 
 
 Nested calls no longer raise the isolation level. If your code relied on automatic upgrades, choose a level that meets all nested requirements when starting the outermost transaction.
 
+If you override `TransactionExecutor.execute`, handle a `null` value for `isolation`. It means the caller omitted the isolation level, as in `Db.transaction(atom)`. Calling `Db.transaction(null, atom)` explicitly still throws `IllegalArgumentException`.
+
 ### Batch Operations
 
 Aifei's batch operations support Row / Model objects with different parameter names and counts, resolving a longstanding limitation in JFinal:

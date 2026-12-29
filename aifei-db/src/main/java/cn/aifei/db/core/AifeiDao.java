@@ -20,7 +20,6 @@ import cn.aifei.db.executor.FunExecutor.JdbcFun;
 import cn.aifei.db.factory.DataMapFactory;
 import cn.aifei.db.transaction.Atom;
 import cn.aifei.db.transaction.Isolation;
-import cn.aifei.db.transaction.Transaction;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDate;
@@ -847,9 +846,7 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * }</pre>
      */
     public <T> T transaction(Atom<T> atom) {
-        Transaction<?> outer = config.getTransactionKit().getTransaction();
-        Isolation isolation = outer != null ? outer.getIsolation() : config.transactionIsolation;
-        return config.transactionExecutor.execute(config, isolation, atom);
+        return config.transactionExecutor.execute(config, null, atom);
     }
 
     /**

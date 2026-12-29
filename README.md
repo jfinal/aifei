@@ -466,6 +466,8 @@ Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
 
 嵌套事务不再提升隔离级别。原先依赖自动提升的业务，请在最外层事务开始时指定满足所有内层要求的隔离级别。
 
+如果重写了 `TransactionExecutor.execute`，请处理 `isolation` 为 `null` 的情况。这表示调用方通过 `Db.transaction(atom)` 等方式省略了隔离级别。显式调用 `Db.transaction(null, atom)` 仍会抛出 `IllegalArgumentException`。
+
 直接构造 `Transaction` 的代码需将第二个参数从 `int` 改为 `Isolation` 并重新编译。
 
 ### 批量操作

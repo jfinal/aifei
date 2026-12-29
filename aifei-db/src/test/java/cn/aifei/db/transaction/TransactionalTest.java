@@ -40,6 +40,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
@@ -47,6 +50,7 @@ import java.util.logging.Logger;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -116,6 +120,56 @@ public class TransactionalTest {
         assertEquals(1, callbacks.get());
         assertEquals(Connection.TRANSACTION_SERIALIZABLE, connection.isolation);
         assertSame(defaultIsolation, DbKit.getConfig().getTransactionIsolation());
+    }
+
+    @Test
+    public void unspecifiedIsolationLooksUpCurrentTransactionOncePerCall() {
+        AtomicInteger lookups = new AtomicInteger();
+        DbKit.getConfig().setTransactionKit(new TransactionKit() {
+            @Override
+            public Transaction<?> getTransaction() {
+                lookups.incrementAndGet();
+                return super.getTransaction();
+            }
+        });
+
+        Db.transaction(outer -> {
+            assertEquals(1, lookups.get());
+            return Db.transaction(inner -> {
+                assertSame(outer, inner);
+                assertEquals(2, lookups.get());
+                return null;
+            });
+        });
+        assertEquals(2, lookups.get());
+    }
+
+    @Test
+    public void customExecutorReceivesOnlyExplicitIsolationRequests() {
+        List<Isolation> requests = new ArrayList<>();
+        DbConfig config = DbKit.getConfig().setTransactionIsolation(Isolation.SERIALIZABLE);
+        config.setTransactionExecutor(new TransactionExecutor() {
+            @Override
+            public <R> R execute(DbConfig config, Isolation isolation, Atom<R> atom) {
+                requests.add(isolation);
+                return super.execute(config, isolation, atom);
+            }
+        });
+
+        Db.transaction(outer -> {
+            assertSame(Isolation.SERIALIZABLE, outer.getIsolation());
+            Db.transaction(inner -> null);
+            return Db.transaction(Isolation.READ_COMMITTED, inner -> null);
+        });
+
+        assertEquals(Arrays.asList(null, null, Isolation.READ_COMMITTED), requests);
+    }
+
+    @Test
+    public void dbTransactionRejectsExplicitNullIsolation() {
+        assertThrows(IllegalArgumentException.class, () -> Db.transaction(null, tx -> null));
+        assertEquals(0, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
     }
 
     @Test

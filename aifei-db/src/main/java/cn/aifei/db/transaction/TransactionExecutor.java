@@ -25,11 +25,20 @@ import java.util.function.Function;
 
 /**
  * TransactionExecutor 事务执行器
+ *
+ * <p>为使最外层事务和嵌套事务各自的执行流程保持完整、直观，
+ * 有意保留部分重复代码，不抽取为独立方法。
  */
 public class TransactionExecutor {
 
     static final Log log = Log.get(TransactionExecutor.class);
 
+    /**
+     * 执行事务。
+     *
+     * @param isolation 用户指定的隔离级别，{@code null} 表示未指定。
+     *                  未指定时，开启新事务使用配置的默认值，加入已有事务沿用外层的隔离级别。
+     */
     @SuppressWarnings("unchecked")
     public <R> R execute(DbConfig config, Isolation isolation, Atom<R> atom) {
         TransactionKit transactionKit = config.getTransactionKit();
@@ -46,6 +55,11 @@ public class TransactionExecutor {
         Connection connection = null;
         boolean transactionInitialized = false;
         try {
+            // 只有开启新事务时才使用配置的默认隔离级别
+            if (isolation == null) {
+                isolation = config.getTransactionIsolation();
+            }
+
             connection = config.getDataSource().getConnection();
             transaction = new Transaction<>(connection, isolation);
             transaction.begin();
@@ -143,7 +157,10 @@ public class TransactionExecutor {
         Function<Exception, R> upperLevelOnException = transaction.getAndRemoveOnException();
 
         try {
-            transaction.checkIsolationForNestedTransaction(isolation);
+            // 仅校验嵌套事务显式指定的最低隔离级别
+            if (isolation != null) {
+                transaction.checkIsolationForNestedTransaction(isolation);
+            }
 
             R ret = atom.run(transaction);
             // 若返回值类型实现了 RollbackDecision 接口，则根据其 shouldRollback() 返回值决定是否回滚事务
