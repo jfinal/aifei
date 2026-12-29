@@ -20,9 +20,11 @@ import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.argument.Argument;
 import cn.aifei.db.core.AifeiDbException;
+import cn.aifei.db.core.BatchResult;
 import cn.aifei.db.core.Db;
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
+import cn.aifei.db.core.Row;
 import cn.aifei.log.Log;
 import cn.aifei.log.LogFactory;
 import cn.aifei.log.LogKit;
@@ -48,6 +50,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
@@ -228,6 +231,69 @@ public class TransactionalTest {
     }
 
     @Test
+    public void multipleBatchesCommitOnce() {
+        BatchResult result = Db.batch().batchSize(2).execute(
+                "insert into item(id) values(?)", new Object[][]{{1}, {2}, {3}, {4}, {5}});
+
+        assertEquals(Arrays.asList(2, 2, 1), connection.batchSizes);
+        assertEquals(5, result.getTotalUpdateCounts());
+        assertEquals(1, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
+    }
+
+    @Test
+    public void beforeCommitCanRollBackAllSqlBatches() {
+        DbKit.getConfig().setOnBeforeTransactionCommit((tx, result) -> tx.rollback());
+
+        Db.batch().batchSize(1).execute(Arrays.asList(
+                "delete from item where id = 1", "delete from item where id = 2"));
+
+        assertEquals(Arrays.asList(1, 1), connection.batchSizes);
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
+    }
+
+    @Test
+    public void nestedBatchesRespectOuterRollbackEvenWhenAlreadyMarked() {
+        List<Row> rows = Arrays.asList(
+                Row.of("item").id(1).set("price", 10),
+                Row.of("item").id(2).set("price", 20));
+        AtomicInteger callbacks = new AtomicInteger();
+
+        Db.transaction(tx -> {
+            tx.onCommitSuccess(() -> fail("Batch must not commit the outer transaction"));
+            tx.onRollbackSuccess(callbacks::incrementAndGet);
+            Db.batch().batchSize(1).insert(rows);
+            tx.rollback();
+            Db.batch().batchSize(1).update(rows);
+            assertEquals(0, connection.rollbackCount);
+            assertEquals(0, callbacks.get());
+            return null;
+        });
+
+        assertEquals(Arrays.asList(1, 1, 1, 1), connection.batchSizes);
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
+        assertEquals(1, callbacks.get());
+    }
+
+    @Test
+    public void caughtFailureInSecondBatchStillRollsBackFirstBatch() {
+        connection.failOnBatch = 2;
+
+        Db.transaction(tx -> {
+            assertThrows(AifeiDbException.class, () -> Db.batch().batchSize(2).execute(
+                    "insert into item(id) values(?)", new Object[][]{{1}, {2}, {3}, {4}, {5}}));
+            assertFalse(tx.canCommit());
+            return null;
+        });
+
+        assertEquals(Arrays.asList(2, 2), connection.batchSizes);
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
+    }
+
+    @Test
     public void transactionArgumentInjectsCurrentTransactionAndMayRollback() throws Exception {
         TransactionArgument argument = new TransactionArgument();
         AtomicReference<Transaction<?>> injected = new AtomicReference<>();
@@ -381,6 +447,8 @@ public class TransactionalTest {
         int isolation = Connection.TRANSACTION_READ_COMMITTED;
         int commitCount;
         int rollbackCount;
+        final List<Integer> batchSizes = new ArrayList<>();
+        int failOnBatch;
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws SQLException {
@@ -399,6 +467,10 @@ public class TransactionalTest {
                 autoCommit = (Boolean) args[0];
                 return null;
             }
+            if ("prepareStatement".equals(methodName) || "createStatement".equals(methodName)) {
+                return Proxy.newProxyInstance(TransactionalTest.class.getClassLoader(),
+                        new Class<?>[]{method.getReturnType()}, new BatchStatement());
+            }
             if ("commit".equals(methodName)) {
                 commitCount++;
                 return null;
@@ -414,6 +486,28 @@ public class TransactionalTest {
                 return false;
             }
             return defaultValue(method.getReturnType());
+        }
+
+        private final class BatchStatement implements InvocationHandler {
+            private int size;
+
+            @Override
+            public Object invoke(Object proxy, Method method, Object[] args) throws SQLException {
+                if ("addBatch".equals(method.getName())) {
+                    size++;
+                } else if ("executeBatch".equals(method.getName())) {
+                    assertFalse(autoCommit);
+                    batchSizes.add(size);
+                    if (batchSizes.size() == failOnBatch) {
+                        throw new SQLException("Batch failed");
+                    }
+                    int[] counts = new int[size];
+                    Arrays.fill(counts, 1);
+                    size = 0;
+                    return counts;
+                }
+                return defaultValue(method.getReturnType());
+            }
         }
     }
 

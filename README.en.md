@@ -503,6 +503,16 @@ This prevents generation complexity from rising sharply as data structures grow 
 
 Batch operations are essential for use cases such as Excel imports. This feature is a major improvement over JFinal.
 
+`Db.batch().batchSize(1000).insert(rows)` executes up to 1,000 statements per JDBC `executeBatch()` call. The outermost transaction commits or rolls back all batches together.
+
+Both `Batch.commitOnBatchSize` methods have been removed. Remove any calls to them and recompile. To commit each group of 1,000 rows independently, run the following loop outside any enclosing transaction.
+
+```java
+for (int i = 0; i < rows.size(); i += 1000) {
+    Db.batchInsert(rows.subList(i, Math.min(i + 1000, rows.size())));
+}
+```
+
 ### Feature Coverage
 
 Aifei db covers all of JFinal's database functionality with nearly 50% less code, reducing token consumption while taking the database development experience to a new level.

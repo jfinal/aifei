@@ -38,12 +38,8 @@ public class Batch {
     private List<String> sqlList;
 
     private Integer batchSize = null;
-    private boolean commitOnBatchSize = false;      // 批量操作数据量达到 batchSize 后是否提交事务
     private boolean getGeneratedKeys = false;       // 批量 "插入" 操作是否获取主键值。只要批量操作中 "存在" 插入操作即可支持
     private boolean putUpdateCountsToRow = false;   // 每个插入/更新操作影响的数据行数是否存放到 row 对象中
-
-    // 回滚事务如果更新数量小于 rowListSize。与 commitOnBatchSize 只能有一个为 true
-    // boolean rollbackIfUpdateCountsLessThanRowListSize = false;
 
     public Batch() {
         config = DbKit.getConfig();     // 非 null 不转调 this(...)
@@ -81,6 +77,9 @@ public class Batch {
         return sqlList;
     }
 
+    /**
+     * 设置每次 JDBC executeBatch() 最多执行的语句数。所有批次由最外层事务统一提交或回滚。
+     */
     public Batch batchSize(int batchSize) {
         if (batchSize < 1) {
             throw new IllegalArgumentException("The batchSize must be greater than 0.");
@@ -91,19 +90,6 @@ public class Batch {
 
     public Integer batchSize() {
         return batchSize;
-    }
-
-    /**
-     * 批量操作数据量达到 batchSize 后是否提交事务
-     * 慎用：设置为 true 时，如果发生异常，已提交的数据无法回滚
-     */
-    public Batch commitOnBatchSize(boolean enable) {
-        this.commitOnBatchSize = enable;
-        return this;
-    }
-
-    public boolean commitOnBatchSize() {
-        return commitOnBatchSize;
     }
 
     /**

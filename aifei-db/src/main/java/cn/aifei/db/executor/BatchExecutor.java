@@ -86,9 +86,6 @@ public class BatchExecutor {
                     sqlPrinter.startTiming(sqlPara);
 
                     int[] updateCounts = preparedStatement.executeBatch();
-                    if (batch.commitOnBatchSize()) {
-                        connection.commit();
-                    }
                     batchResult.addUpdateCounts(updateCounts);
 
                     // 获取生成的主键值
@@ -165,9 +162,6 @@ public class BatchExecutor {
                     sqlPrinter.startTiming(sqlPara);
 
                     int[] updateCounts = statement.executeBatch();
-                    if (batch.commitOnBatchSize()) {
-                        connection.commit();
-                    }
                     batchResult.addUpdateCounts(updateCounts);
 
                     // 获取生成的主键值

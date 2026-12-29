@@ -505,6 +505,16 @@ Aifei 的批量操作支持参数结构不一致的场景。
 
 批量操作在 Excel 导入等场景下是刚需，该功能相对 JFinal 有极大提升。
 
+`Db.batch().batchSize(1000).insert(rows)` 每次调用 JDBC `executeBatch()` 最多执行 1000 条语句。所有批次由最外层事务统一提交或回滚。
+
+已移除 `Batch.commitOnBatchSize` 的读写方法。原有调用方需移除相关调用并重新编译。若要每 1000 条独立提交，可在外层事务之外分段调用批量插入。
+
+```java
+for (int i = 0; i < rows.size(); i += 1000) {
+    Db.batchInsert(rows.subList(i, Math.min(i + 1000, rows.size())));
+}
+```
+
 ### 完整性
 
 Aifei db 功能完整覆盖 JFinal 数据库功能，但代码量缩减近 50%，在降低 Token 消耗的同时，将数据库操作体验提升到新的高度。

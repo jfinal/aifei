@@ -80,9 +80,6 @@ public class BatchUpdateExecutor {
                         sqlPrinter.startTiming(sqlPara);
 
                         int[] updateCounts = preparedStatement.executeBatch();
-                        if (batch.commitOnBatchSize()) {
-                            connection.commit();
-                        }
                         batchResult.addUpdateCounts(updateCounts);
 
                         // 每个插入/更新操作影响的数据行数存放到 row 对象中
