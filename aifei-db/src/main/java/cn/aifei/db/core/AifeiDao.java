@@ -20,6 +20,7 @@ import cn.aifei.db.executor.FunExecutor.JdbcFun;
 import cn.aifei.db.factory.DataMapFactory;
 import cn.aifei.db.transaction.Atom;
 import cn.aifei.db.transaction.Isolation;
+import cn.aifei.db.transaction.Transaction;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDate;
@@ -817,10 +818,17 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
     // 事务 --------------------------------------------------------------------------
 
     /**
-     * 事务
+     * 在事务中执行 {@code atom} ，并返回执行结果。
      *
-     * <pre>
-     * 例子:
+     * <p>
+     * 开启新事务时使用配置的默认隔离级别。若当前线程在同一 {@code DbConfig} 下已有事务，
+     * 则直接加入该事务，沿用其隔离级别。
+     *
+     * <p>
+     * 最外层负责统一提交或回滚。任一层调用 {@code tx.rollback()}、抛出异常或通过
+     * {@link cn.aifei.db.transaction.RollbackDecision} 要求回滚，整个事务都会回滚。
+     *
+     * <pre>{@code
      * Db.transaction(tx -> {
      *     // 两个账户之间转账 100 元
      *     String sql = "update account set balance = balance + ? where id = ?";
@@ -830,20 +838,30 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      *     int n2 = Db.sql(sql, money, to).update();        // 余额加上 100
      *
      *     if (n1 == 1 && n2 == 1) {
-     *         return Out.ok("转账成功");              // 未调用 tx.rollback() 并且未抛出异常，自动提交事务
+     *         return Out.ok("转账成功");              // 无需手动提交
      *     } else {
-     *         tx.rollback();                         // 调用 tx.rollback() 或者抛出异常，回滚事务
+     *         tx.rollback();                         // 将整个事务标记为回滚
      *         return Out.fail("转账失败");
      *     }
      * });
-     * </pre>
+     * }</pre>
      */
     public <T> T transaction(Atom<T> atom) {
-        return config.transactionExecutor.execute(config, config.transactionIsolation, atom);
+        Transaction<?> transaction = config.getTransactionKit().getTransaction();
+        Isolation isolation = transaction != null ? transaction.getIsolation() : config.transactionIsolation;
+        return config.transactionExecutor.execute(config, isolation, atom);
     }
 
     /**
-     * 事务
+     * 在指定隔离级别的事务中执行 {@code atom}，并返回执行结果。
+     *
+     * <p>
+     * 开启新事务时使用 {@code isolation} 指定的隔离级别。
+     * 加入已有事务时，{@code isolation} 表示最低要求，实际隔离级别沿用外层事务的设置。
+     *
+     * @throws AifeiDbException 如果外层事务的隔离级别低于 {@code isolation}。
+     *         此时不执行 {@code atom}，并将整个事务标记为回滚。
+     * @see #transaction(Atom)
      */
     public <T> T transaction(Isolation isolation, Atom<T> atom) {
         if (isolation == null) {

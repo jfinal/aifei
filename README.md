@@ -456,9 +456,17 @@ Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
     });
 ```
 
-`Db.transaction(atom)` 使用配置的默认隔离级别。要为本次事务指定隔离级别，可用 `Db.transaction(Isolation.READ_COMMITTED, atom)`。两种写法都支持 `tx.onCommitSuccess(...)`，回调仅在最外层事务提交成功后执行。
+`Db.transaction(atom)` 在开启最外层事务时使用配置的默认隔离级别，也可以用 `Db.transaction(Isolation.READ_COMMITTED, atom)` 显式指定。两种写法都支持 `tx.onCommitSuccess(...)`，回调仅在最外层事务提交成功后执行。
 
-`tx.getIsolation()` 返回当前事务的 `Isolation` 枚举值。嵌套事务只能提升隔离级别，提升后外层事务也能读到新值。直接构造 `Transaction` 的代码需将第二个参数从 `int` 改为 `Isolation` 并重新编译。
+同一线程、同一 `DbConfig` 下的嵌套事务共用一个事务。`tx.getIsolation()` 始终返回最外层事务确定的 `Isolation` 枚举值。
+
+- 内层未指定隔离级别时，直接继承外层的隔离级别，即使配置的默认级别更高也一样。
+- 内层显式指定的隔离级别是最低要求。外层级别相同或更高时，内层按外层级别执行。
+- 内层要求更高级别时，框架在执行内层业务前抛出 `AifeiDbException`，并将整个事务标记为回滚。即使外层捕获异常，事务也无法提交。
+
+嵌套事务不再提升隔离级别。原先依赖自动提升的业务，请在最外层事务开始时指定满足所有内层要求的隔离级别。
+
+直接构造 `Transaction` 的代码需将第二个参数从 `int` 改为 `Isolation` 并重新编译。
 
 ### 批量操作
 

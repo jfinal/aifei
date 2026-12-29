@@ -19,6 +19,7 @@ package cn.aifei.db.transaction;
 import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.argument.Argument;
+import cn.aifei.db.core.AifeiDbException;
 import cn.aifei.db.core.Db;
 import cn.aifei.db.core.DbConfig;
 import cn.aifei.db.core.DbKit;
@@ -46,6 +47,7 @@ import java.util.logging.Logger;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class TransactionalTest {
@@ -114,6 +116,43 @@ public class TransactionalTest {
         assertEquals(1, callbacks.get());
         assertEquals(Connection.TRANSACTION_SERIALIZABLE, connection.isolation);
         assertSame(defaultIsolation, DbKit.getConfig().getTransactionIsolation());
+    }
+
+    @Test
+    public void unspecifiedIsolationInheritsOuterIsolationEvenWhenDefaultIsHigher() {
+        DbKit.getConfig().setTransactionIsolation(Isolation.REPEATABLE_READ);
+
+        Isolation nestedIsolation = Db.transaction(Isolation.READ_COMMITTED, outer -> Db.transaction(inner -> {
+            assertSame(outer, inner);
+            assertEquals(Connection.TRANSACTION_READ_COMMITTED, inner.getConnection().getTransactionIsolation());
+            return inner.getIsolation();
+        }));
+
+        assertSame(Isolation.READ_COMMITTED, nestedIsolation);
+        assertEquals(1, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
+        assertSame(Isolation.REPEATABLE_READ, Db.transaction(tx -> tx.getIsolation()));
+    }
+
+    @Test
+    public void explicitIsolationIsCheckedEvenWhenItMatchesTheConfiguredDefault() {
+        DbKit.getConfig().setTransactionIsolation(Isolation.REPEATABLE_READ);
+
+        String result = Db.transaction(Isolation.READ_COMMITTED, outer -> {
+            outer.onException(exception -> {
+                assertTrue(exception instanceof AifeiDbException);
+                assertEquals(1, connection.rollbackCount);
+                return "fallback";
+            });
+            return Db.transaction(Isolation.REPEATABLE_READ, inner -> {
+                fail("Nested atom must not run");
+                return "unused";
+            });
+        });
+
+        assertEquals("fallback", result);
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
     }
 
     /** 显式回滚时跳过提交成功回调。 */

@@ -456,7 +456,15 @@ The constants `SqlKit.PARA_ARRAY_KEY`, `SqlKit.SQL_PARA_KEY`, and `WhereDirectiv
     });
 ```
 
-`Db.transaction(atom)` uses the configured isolation level. To specify an isolation level for this transaction, use `Db.transaction(Isolation.READ_COMMITTED, atom)`. Both overloads support `tx.onCommitSuccess(...)`. Callbacks run only after the outermost transaction commits successfully.
+`Db.transaction(atom)` uses the configured default isolation level when starting the outermost transaction. To specify a level explicitly, use `Db.transaction(Isolation.READ_COMMITTED, atom)`. Both overloads support `tx.onCommitSuccess(...)`. Callbacks run only after the outermost transaction commits successfully.
+
+Nested calls on the same thread with the same `DbConfig` share one transaction. `tx.getIsolation()` always returns the `Isolation` value set by the outermost transaction.
+
+- A nested call with no explicit isolation level inherits the outer level, even if the configured default is higher.
+- An explicit level in a nested call sets a minimum requirement. If the outer level meets or exceeds it, the nested call runs at the outer level.
+- If the nested call requires a higher level, Aifei marks the entire transaction for rollback and throws `AifeiDbException` before running the nested operation. Catching the exception in the outer call still results in a rollback.
+
+Nested calls no longer raise the isolation level. If your code relied on automatic upgrades, choose a level that meets all nested requirements when starting the outermost transaction.
 
 ### Batch Operations
 

@@ -143,7 +143,7 @@ public class TransactionExecutor {
         Function<Exception, R> upperLevelOnException = transaction.getAndRemoveOnException();
 
         try {
-            transaction.setIsolationForNestedTransaction(isolation);
+            transaction.checkIsolationForNestedTransaction(isolation);
 
             R ret = atom.run(transaction);
             // 若返回值类型实现了 RollbackDecision 接口，则根据其 shouldRollback() 返回值决定是否回滚事务

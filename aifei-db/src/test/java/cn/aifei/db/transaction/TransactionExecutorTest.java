@@ -173,7 +173,7 @@ public class TransactionExecutorTest {
     }
 
     @Test
-    public void nestedTransactionsShareConnectionOnlyUpgradeIsolationAndRestoreOriginalValue() {
+    public void equalOrLowerNestedIsolationKeepsOuterIsolationAndConnection() {
         Fixture fixture = fixture();
         fixture.connection.isolation = Connection.TRANSACTION_READ_COMMITTED;
 
@@ -185,8 +185,12 @@ public class TransactionExecutorTest {
                 assertSame(Isolation.READ_COMMITTED, inner.getIsolation());
                 return null;
             });
-            fixture.executor.execute(fixture.config, Isolation.SERIALIZABLE, inner -> null);
-            assertSame(Isolation.SERIALIZABLE, outer.getIsolation());
+            fixture.executor.execute(fixture.config, Isolation.READ_COMMITTED, inner -> {
+                assertSame(outer, inner);
+                assertSame(Isolation.READ_COMMITTED, inner.getIsolation());
+                return null;
+            });
+            assertSame(Isolation.READ_COMMITTED, outer.getIsolation());
             return null;
         });
 
@@ -194,7 +198,37 @@ public class TransactionExecutorTest {
         assertEquals(1, fixture.connection.commitCount);
         assertEquals(0, fixture.connection.rollbackCount);
         assertEquals(Connection.TRANSACTION_READ_COMMITTED, fixture.connection.isolation);
-        assertEquals(Arrays.asList(8, 2), fixture.connection.isolationChanges);
+        assertTrue(fixture.connection.isolationChanges.isEmpty());
+    }
+
+    @Test
+    public void higherNestedIsolationMarksOuterForRollbackEvenWhenCaught() {
+        Fixture fixture = fixture();
+        fixture.config.setOnBeforeTransactionCommit((tx, value) -> fail("Cannot commit after isolation conflict"));
+
+        String result = fixture.executor.execute(fixture.config, Isolation.REPEATABLE_READ, outer -> {
+            outer.onCommitSuccess(() -> fail("Callback must not run after rollback"));
+            try {
+                fixture.executor.execute(fixture.config, Isolation.SERIALIZABLE, inner -> {
+                    fail("Nested atom must not run");
+                    return null;
+                });
+                fail("AifeiDbException expected");
+            } catch (AifeiDbException actual) {
+                assertTrue(actual.getMessage().contains("REPEATABLE_READ"));
+                assertTrue(actual.getMessage().contains("SERIALIZABLE"));
+            }
+            assertFalse(outer.canCommit());
+            assertSame(Isolation.REPEATABLE_READ, outer.getIsolation());
+            assertEquals(0, fixture.connection.rollbackCount);
+            return "continued";
+        });
+
+        assertEquals("continued", result);
+        assertEquals(1, fixture.connection.rollbackCount);
+        assertEquals(0, fixture.connection.commitCount);
+        assertTrue(fixture.connection.isolationChanges.isEmpty());
+        assertFalse(fixture.config.getTransactionKit().isInTransaction());
     }
 
     @Test
@@ -795,26 +829,24 @@ public class TransactionExecutorTest {
     }
 
     @Test
-    public void appliedThenFailedNestedIsolationUpgradeIsRestoredAtTransactionEnd() {
+    public void partiallyAppliedIsolationIsRestoredWhenBeginFails() {
         Fixture fixture = fixture();
         fixture.connection.isolation = Connection.TRANSACTION_REPEATABLE_READ;
         fixture.connection.setIsolationFailureValue = Connection.TRANSACTION_SERIALIZABLE;
         fixture.connection.setIsolationFailure = new SQLException("setTransactionIsolation");
         fixture.connection.applyIsolationBeforeFailure = true;
 
-        String result = fixture.executor.execute(fixture.config, Isolation.REPEATABLE_READ, outer -> {
-            try {
-                fixture.executor.execute(fixture.config, Isolation.SERIALIZABLE, inner -> "unused");
-                fail("AifeiDbException expected");
-            } catch (AifeiDbException actual) {
-                assertSame(fixture.connection.setIsolationFailure, actual.getCause());
-            }
-            assertFalse(outer.canCommit());
-            return "continued";
-        });
+        try {
+            fixture.executor.execute(fixture.config, Isolation.SERIALIZABLE, tx -> {
+                fail("Atom must not run when begin fails");
+                return null;
+            });
+            fail("AifeiDbException expected");
+        } catch (AifeiDbException actual) {
+            assertSame(fixture.connection.setIsolationFailure, actual.getCause());
+        }
 
-        assertEquals("continued", result);
-        assertEquals(1, fixture.connection.rollbackCount);
+        assertEquals(0, fixture.connection.rollbackCount);
         assertEquals(0, fixture.connection.commitCount);
         assertEquals(Arrays.asList(8, 4), fixture.connection.isolationChanges);
         assertEquals(Connection.TRANSACTION_REPEATABLE_READ, fixture.connection.isolation);

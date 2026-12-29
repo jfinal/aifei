@@ -56,8 +56,8 @@ public class Transaction<R> {
     // 独立于生命周期状态的单向回滚决策标记，只允许从 false 变为 true
     private boolean rollbackOnly = false;
 
-    // 当前事务要求的隔离级别，嵌套事务可能提升该值
-    private Isolation isolation;
+    // 隔离级别由最外层事务确定，整个事务期间保持不变
+    private final Isolation isolation;
 
     // 开始事务前的连接状态，用于 end() 恢复
     private Integer originalIsolation;
@@ -87,7 +87,7 @@ public class Transaction<R> {
      * 获取当前事务 Connection
      *
      * <p>
-     * 业务代码不得直接调用 Connection 的 commit、rollback、setAutoCommit 等事务控制方法，
+     * 业务代码不得直接调用 Connection 的 commit、rollback、setAutoCommit、setTransactionIsolation 等事务控制方法，
      * 否则会绕过 Transaction 的状态管理。
      */
     public Connection getConnection() {
@@ -96,7 +96,7 @@ public class Transaction<R> {
     }
 
     /**
-     * 获取当前事务的隔离级别，嵌套事务可能提升该级别
+     * 获取当前事务的隔离级别，嵌套事务与最外层事务的隔离级别相同
      */
     public Isolation getIsolation() {
         return isolation;
@@ -127,19 +127,18 @@ public class Transaction<R> {
     }
 
     /**
-     * 为嵌套事务设置隔离级别
+     * 校验当前事务的隔离级别能否满足嵌套事务的最低要求。
      * <p>
-     * 注意：本方法仅允许嵌套事务使用
+     * 事务执行期间调用 setTransactionIsolation 可能导致隐式提交，因此嵌套事务只校验隔离级别。
      */
-    void setIsolationForNestedTransaction(Isolation isolation) throws SQLException {
+    void checkIsolationForNestedTransaction(Isolation requiredIsolation) {
         if (state != State.ACTIVE) {
             return;
         }
 
-        // 比较运算符使用 < 而非 != ，嵌套事务隔离级别 "不允许" 降级
-        if (this.isolation.level < isolation.level) {
-            this.isolation = isolation;
-            connection.setTransactionIsolation(isolation.level);
+        if (isolation.level < requiredIsolation.level) {
+            throw new AifeiDbException("Nested transaction requires isolation level " + requiredIsolation
+                    + " but the outer transaction uses " + isolation + ".");
         }
     }
 
