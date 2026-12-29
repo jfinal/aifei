@@ -209,16 +209,21 @@ public class TransactionalTest {
         assertEquals(1, connection.rollbackCount);
     }
 
-    /** 显式回滚时跳过提交成功回调。 */
+    /** 显式回滚后可以在回调中开启新事务。 */
     @Test
-    public void dbTransactionWithExplicitIsolationSkipsCallbackOnRollback() {
+    public void rollbackSuccessCallbackMayStartFreshTransaction() {
         Db.transaction(Isolation.READ_COMMITTED, tx -> {
             tx.onCommitSuccess(() -> fail("Callback must not run after rollback"));
+            tx.onRollbackSuccess(() -> Db.transaction(fresh -> {
+                assertEquals(1, connection.rollbackCount);
+                assertTrue(fresh.canCommit());
+                return null;
+            }));
             tx.rollback();
             return null;
         });
 
-        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.commitCount);
         assertEquals(1, connection.rollbackCount);
     }
 

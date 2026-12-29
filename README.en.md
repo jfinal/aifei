@@ -456,7 +456,12 @@ The constants `SqlKit.PARA_ARRAY_KEY`, `SqlKit.SQL_PARA_KEY`, and `WhereDirectiv
     });
 ```
 
-`Db.transaction(atom)` uses the configured default isolation level when starting the outermost transaction. To specify a level explicitly, use `Db.transaction(Isolation.READ_COMMITTED, atom)`. Both overloads support `tx.onCommitSuccess(...)`. Callbacks run only after the outermost transaction commits successfully.
+`Db.transaction(atom)` uses the configured default isolation level when starting the outermost transaction. To specify a level explicitly, use `Db.transaction(Isolation.READ_COMMITTED, atom)`. Both overloads support two callbacks.
+
+- `tx.onCommitSuccess(...)` runs after the outermost transaction commits successfully. Use it to invalidate a cache, for example.
+- `tx.onRollbackSuccess(...)` runs after the outermost transaction rolls back successfully without attempting a commit. Use it to delete a newly uploaded file, for example. If `commit()` throws, the outcome remains uncertain even if a subsequent `rollback()` returns normally, so neither callback runs.
+
+The outermost transaction collects callbacks from all nested calls. After connection and `ThreadLocal` cleanup, it runs the callbacks for the confirmed outcome in reverse registration order.
 
 Nested calls on the same thread with the same `DbConfig` share one transaction. `tx.getIsolation()` always returns the `Isolation` value set by the outermost transaction.
 

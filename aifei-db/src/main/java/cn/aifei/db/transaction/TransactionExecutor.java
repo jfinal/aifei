@@ -145,9 +145,9 @@ public class TransactionExecutor {
                 transactionKit.removeTransaction();
             }
 
-            // 连接关闭且 ThreadLocal 清理后执行，仅提交成功时生效
+            // 连接和 ThreadLocal 清理后，按已确认的事务结果执行回调
             if (transaction != null) {
-                transaction.executeOnCommitSuccess();
+                transaction.executeCompletionCallbacks();
             }
         }
     }

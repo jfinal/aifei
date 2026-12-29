@@ -456,7 +456,12 @@ Db.sql("select * from users where id = #para(id)", Kv.of("id", 123)).find();
     });
 ```
 
-`Db.transaction(atom)` 在开启最外层事务时使用配置的默认隔离级别，也可以用 `Db.transaction(Isolation.READ_COMMITTED, atom)` 显式指定。两种写法都支持 `tx.onCommitSuccess(...)`，回调仅在最外层事务提交成功后执行。
+`Db.transaction(atom)` 在开启最外层事务时使用配置的默认隔离级别，也可以用 `Db.transaction(Isolation.READ_COMMITTED, atom)` 显式指定。两种写法都支持以下回调。
+
+- `tx.onCommitSuccess(...)` 在最外层事务提交成功后执行，例如使缓存失效。
+- `tx.onRollbackSuccess(...)` 在最外层事务未尝试提交且回滚成功后执行，例如删除本次上传的文件。若 `commit()` 抛出异常，即使随后 `rollback()` 正常返回，提交结果仍不确定，两种回调都不会执行。
+
+各层注册的回调由最外层事务统一管理。连接和 `ThreadLocal` 清理后，符合条件的回调按注册顺序的逆序执行。
 
 同一线程、同一 `DbConfig` 下的嵌套事务共用一个事务。`tx.getIsolation()` 始终返回最外层事务确定的 `Isolation` 枚举值。
 
