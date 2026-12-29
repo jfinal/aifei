@@ -43,12 +43,14 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntUnaryOperator;
 import java.util.logging.Logger;
 
 import static org.junit.Assert.assertEquals;
@@ -296,6 +298,49 @@ public class TransactionalTest {
     }
 
     @Test
+    public void unknownUpdateCountsArePreservedOnRowsAndAllowCommit() {
+        connection.updateCountForBatch = batch -> Statement.SUCCESS_NO_INFO;
+        List<Row> rows = Arrays.asList(Row.of("item").id(1), Row.of("item").id(2));
+
+        BatchResult result = Db.batch().putUpdateCountsToRow(true).insert(rows);
+
+        assertFalse(result.isTotalUpdateCountsKnown());
+        assertEquals(Statement.SUCCESS_NO_INFO, result.getTotalUpdateCounts());
+        for (Row row : rows) {
+            assertEquals(Statement.SUCCESS_NO_INFO, row.getObject("updateCounts"));
+        }
+        assertEquals(1, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
+    }
+
+    @Test
+    public void nonStandardNegativeCountAllowsLaterBatchesAndCommit() {
+        connection.updateCountForBatch = batch -> batch == 2 ? -1 : 1;
+        List<Row> rows = Arrays.asList(Row.of("item").id(1), Row.of("item").id(2), Row.of("item").id(3));
+
+        BatchResult result = Db.batch().batchSize(1).putUpdateCountsToRow(true).insert(rows);
+
+        assertEquals(Arrays.asList(1, 1, 1), connection.batchSizes);
+        assertFalse(result.isTotalUpdateCountsKnown());
+        assertEquals(Statement.SUCCESS_NO_INFO, result.getTotalUpdateCounts());
+        assertEquals(Arrays.asList(1, -1, 1), result.getUpdateCounts());
+        assertEquals(-1, rows.get(1).getObject("updateCounts"));
+        assertEquals(1, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
+    }
+
+    @Test
+    public void failedUpdateCountRollsBackEvenWhenDriverReturnsNormally() {
+        connection.updateCountForBatch = batch -> Statement.EXECUTE_FAILED;
+
+        assertThrows(AifeiDbException.class, () ->
+                Db.batchExecute(Collections.singletonList("delete from item where id = 1")));
+
+        assertEquals(0, connection.commitCount);
+        assertEquals(1, connection.rollbackCount);
+    }
+
+    @Test
     public void beforeCommitCanRollBackAllSqlBatches() {
         DbKit.getConfig().setOnBeforeTransactionCommit((tx, result) -> tx.rollback());
 
@@ -502,6 +547,7 @@ public class TransactionalTest {
         int commitCount;
         int rollbackCount;
         final List<Integer> batchSizes = new ArrayList<>();
+        IntUnaryOperator updateCountForBatch = batch -> 1;
         int failOnBatch;
 
         @Override
@@ -556,7 +602,7 @@ public class TransactionalTest {
                         throw new SQLException("Batch failed");
                     }
                     int[] counts = new int[size];
-                    Arrays.fill(counts, 1);
+                    Arrays.fill(counts, updateCountForBatch.applyAsInt(batchSizes.size()));
                     size = 0;
                     return counts;
                 }

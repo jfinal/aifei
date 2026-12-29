@@ -16,6 +16,7 @@
 
 package cn.aifei.db.core;
 
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,12 +30,26 @@ public class BatchResult {
     private final List<Object> generatedKeys = new ArrayList<>();
 
     public void addUpdateCounts(int[] updateCounts) {
-        if (updateCounts != null) {
-            for (Integer updateCount : updateCounts) {
-                this.totalUpdateCounts += updateCount;
-                this.updateCounts.add(updateCount);
+        if (updateCounts == null) {
+            return;
+        }
+
+        // 先校验整批，避免失败时只写入部分计数
+        long total = totalUpdateCounts;
+        for (int count : updateCounts) {
+            if (count == Statement.EXECUTE_FAILED) {
+                throw new AifeiDbException("Batch statement execution failed.");
+            } else if (count < 0) {
+                total = Statement.SUCCESS_NO_INFO;
+            } else if (total >= 0) {
+                total += count;
             }
         }
+
+        for (int count : updateCounts) {
+            this.updateCounts.add(count);
+        }
+        totalUpdateCounts = total;
     }
 
     public void addGeneratedKey(Object generatedKey) {
@@ -44,16 +59,23 @@ public class BatchResult {
     }
 
     /**
-     * 获取插入与更新数据的总行数
+     * 获取所有批次影响的总行数。任一语句影响的行数未知时，返回 {@link Statement#SUCCESS_NO_INFO}（-2）。
      */
     public long getTotalUpdateCounts() {
         return totalUpdateCounts;
     }
 
     /**
-     * 获取批量操作中每一个更新与插入影响的行数
-     * 注意：如果数据按 table 与 fields 被分成了多个组，返回的 updateCounts 次序与原数据可能不一致。
-     *       可通过配置 Batch.putUpdateCountsToRow(true) 将该值存入到对应的 Row 象之中再获取
+     * 是否能确定所有批次影响的总行数
+     */
+    public boolean isTotalUpdateCountsKnown() {
+        return totalUpdateCounts >= 0;
+    }
+
+    /**
+     * 获取 JDBC 返回的逐条原始计数，保留表示影响行数未知的负值。
+     * 按 table 与 fields 分组后，计数次序与原数据可能不一致。
+     * 可通过 Batch.putUpdateCountsToRow(true) 将计数存入对应的 Row 对象。
      */
     public List<Integer> getUpdateCounts() {
         return updateCounts;
