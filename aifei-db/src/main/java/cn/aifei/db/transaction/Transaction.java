@@ -208,10 +208,10 @@ public class Transaction<R> {
         // COMMITTING 表示 commit() 未正常返回，仍需尝试回滚。
         // 此时即使 rollback() 正常返回，原提交结果仍未知（COMMIT_UNKNOWN），不能触发回滚成功回调。
         if (state == State.ACTIVE || state == State.COMMITTING) {
-            State result = state == State.ACTIVE ? State.ROLLED_BACK : State.COMMIT_UNKNOWN;
+            boolean wasCommitting = state == State.COMMITTING;
             state = State.ROLLING_BACK;
             connection.rollback();
-            state = result;
+            state = wasCommitting ? State.COMMIT_UNKNOWN : State.ROLLED_BACK;
         }
     }
 
