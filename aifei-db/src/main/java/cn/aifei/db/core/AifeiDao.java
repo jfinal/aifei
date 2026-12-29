@@ -847,8 +847,8 @@ public class AifeiDao<D extends AifeiDao<D, R>, R extends AifeiRow<R>> {
      * }</pre>
      */
     public <T> T transaction(Atom<T> atom) {
-        Transaction<?> transaction = config.getTransactionKit().getTransaction();
-        Isolation isolation = transaction != null ? transaction.getIsolation() : config.transactionIsolation;
+        Transaction<?> outer = config.getTransactionKit().getTransaction();
+        Isolation isolation = outer != null ? outer.getIsolation() : config.transactionIsolation;
         return config.transactionExecutor.execute(config, isolation, atom);
     }
 
