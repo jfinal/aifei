@@ -37,7 +37,7 @@ public class Batch {
     // 模式三：使用多条 sql 批量插入、更新
     private List<String> sqlList;
 
-    private Integer batchSize = null;
+    private int batchSize = 1000;
     private boolean getGeneratedKeys = false;       // 批量 "插入" 操作是否获取主键值。只要批量操作中 "存在" 插入操作即可支持
     private boolean putUpdateCountsToRow = false;   // 每个插入/更新操作影响的数据行数是否存放到 row 对象中
 
@@ -78,7 +78,7 @@ public class Batch {
     }
 
     /**
-     * 设置每次 JDBC executeBatch() 最多执行的语句数。所有批次由最外层事务统一提交或回滚。
+     * 设置每次 JDBC executeBatch() 最多执行的语句数，默认为 1000。所有批次由最外层事务统一提交或回滚。
      */
     public Batch batchSize(int batchSize) {
         if (batchSize < 1) {
@@ -88,7 +88,7 @@ public class Batch {
         return this;
     }
 
-    public Integer batchSize() {
+    public int batchSize() {
         return batchSize;
     }
 

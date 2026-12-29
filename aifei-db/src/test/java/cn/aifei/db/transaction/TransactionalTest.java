@@ -20,6 +20,7 @@ import cn.aifei.aop.Interceptor;
 import cn.aifei.aop.Invocation;
 import cn.aifei.argument.Argument;
 import cn.aifei.db.core.AifeiDbException;
+import cn.aifei.db.core.Batch;
 import cn.aifei.db.core.BatchResult;
 import cn.aifei.db.core.Db;
 import cn.aifei.db.core.DbConfig;
@@ -44,6 +45,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -228,6 +230,58 @@ public class TransactionalTest {
 
         assertEquals(1, connection.commitCount);
         assertEquals(1, connection.rollbackCount);
+    }
+
+    @Test
+    public void batchSizeDefaultsTo1000AndAllowsLargerBatches() {
+        Batch batch = Db.batch();
+        assertEquals(1000, batch.batchSize());
+        assertThrows(IllegalArgumentException.class, () -> batch.batchSize(0));
+        assertThrows(IllegalArgumentException.class, () -> batch.batchSize(-1));
+
+        batch.batchSize(1500).execute(Collections.nCopies(1501, "update item set price = price + 1"));
+
+        assertEquals(Arrays.asList(1500, 1), connection.batchSizes);
+        assertEquals(1500, batch.batchSize());
+        assertEquals(1000, Db.batch().batchSize());
+    }
+
+    @Test
+    public void defaultBatchSizeSplitsParametersAndCommitsOnce() {
+        BatchResult result = Db.batchExecute("update item set price = price + ?",
+                Collections.nCopies(2001, new Object[]{1}));
+
+        assertEquals(Arrays.asList(1000, 1000, 1), connection.batchSizes);
+        assertEquals(2001, result.getTotalUpdateCounts());
+        assertEquals(1, connection.commitCount);
+        assertEquals(0, connection.rollbackCount);
+    }
+
+    @Test
+    public void defaultBatchSizeExecutesFullSqlBatchesWithoutEmptyTail() {
+        Db.batchExecute(Collections.nCopies(2000, "update item set price = price + 1"));
+
+        assertEquals(Arrays.asList(1000, 1000), connection.batchSizes);
+        assertEquals(1, connection.commitCount);
+    }
+
+    @Test
+    public void defaultBatchSizeAppliesToEachInsertAndUpdateGroup() {
+        List<Row> rows = new ArrayList<>();
+        for (int i = 1; i <= 1002; i++) {
+            rows.add(Row.of("item").id(i).set("price", i));
+        }
+        rows.add(Row.of("item").id(1003).set("stock", 1));
+
+        Db.transaction(tx -> {
+            Db.batchInsert(rows);
+            Db.batchUpdate(rows);
+            assertEquals(0, connection.commitCount);
+            return null;
+        });
+
+        assertEquals(Arrays.asList(1000, 2, 1, 1000, 2, 1), connection.batchSizes);
+        assertEquals(1, connection.commitCount);
     }
 
     @Test

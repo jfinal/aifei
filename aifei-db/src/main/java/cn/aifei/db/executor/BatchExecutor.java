@@ -71,7 +71,7 @@ public class BatchExecutor {
 
             int count = 0;
             int parasListSize = batch.parasList().size();
-            int batchSize = batch.batchSize() != null ? batch.batchSize() : parasListSize;
+            int batchSize = batch.batchSize();
             for (Object[] paras : batch.parasList()) {
                 sqlPara = createSqlPara(batch.sql(), paras);
 
@@ -148,7 +148,7 @@ public class BatchExecutor {
 
             int count = 0;
             int sqlListSize = batch.sqlList().size();
-            int batchSize = batch.batchSize() != null ? batch.batchSize() : sqlListSize;
+            int batchSize = batch.batchSize();
             List<Object> emptyPara = Collections.emptyList();
             for (String sql : batch.sqlList()) {
                 if (sqlPrinter.isPrintSql()) {

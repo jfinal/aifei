@@ -68,7 +68,7 @@ public class BatchUpdateExecutor {
                 int batchBegin = 0;
                 int count = 0;
                 int rowListSize = rowList.size();
-                int batchSize = batch.batchSize() != null ? batch.batchSize() : rowListSize;
+                int batchSize = batch.batchSize();
                 for (int i = 0; i < rowListSize; i++) {
                     sqlPara = dialect.update(rowList.get(i));
 

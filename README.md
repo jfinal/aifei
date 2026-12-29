@@ -505,7 +505,16 @@ Aifei 的批量操作支持参数结构不一致的场景。
 
 批量操作在 Excel 导入等场景下是刚需，该功能相对 JFinal 有极大提升。
 
-`Db.batch().batchSize(1000).insert(rows)` 每次调用 JDBC `executeBatch()` 最多执行 1000 条语句。所有批次由最外层事务统一提交或回滚。
+批量操作默认每次调用 JDBC `executeBatch()` 最多执行 1000 条语句。Row 插入和更新按表和字段分组，每组独立分批。所有批次由最外层事务统一提交或回滚。
+
+可通过 `Db.batch().batchSize(500).insert(rows)` 自定义每批大小。
+
+**兼容性说明**
+
+`Batch.batchSize()` 的返回类型由 `Integer` 改为 `int`，未显式设置时返回 `1000`。`batchSize(int)` 的签名不变。
+
+- 该返回类型变更破坏了二进制兼容性。调用无参 `batchSize()` 的代码需移除对返回值的判空逻辑并重新编译，否则运行时可能抛出 `NoSuchMethodError`。
+- 重写 `batchSize()` 的 `Batch` 子类需将返回类型改为 `int` 并返回正整数。
 
 已移除 `Batch.commitOnBatchSize` 的读写方法。原有调用方需移除相关调用并重新编译。若要每 1000 条独立提交，可在外层事务之外分段调用批量插入。
 
