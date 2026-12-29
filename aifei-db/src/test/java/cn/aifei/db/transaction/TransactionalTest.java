@@ -164,7 +164,7 @@ public class TransactionalTest {
         });
 
         Db.transaction(outer -> {
-            assertSame(Isolation.SERIALIZABLE, outer.getIsolation());
+            assertEquals(Connection.TRANSACTION_SERIALIZABLE, outer.getConnection().getTransactionIsolation());
             Db.transaction(inner -> null);
             return Db.transaction(Isolation.READ_COMMITTED, inner -> null);
         });
@@ -183,16 +183,17 @@ public class TransactionalTest {
     public void unspecifiedIsolationInheritsOuterIsolationEvenWhenDefaultIsHigher() {
         DbKit.getConfig().setTransactionIsolation(Isolation.REPEATABLE_READ);
 
-        Isolation nestedIsolation = Db.transaction(Isolation.READ_COMMITTED, outer -> Db.transaction(inner -> {
+        int nestedIsolation = Db.transaction(Isolation.READ_COMMITTED, outer -> Db.transaction(inner -> {
             assertSame(outer, inner);
-            assertEquals(Connection.TRANSACTION_READ_COMMITTED, inner.getConnection().getTransactionIsolation());
-            return inner.getIsolation();
+            return inner.getConnection().getTransactionIsolation();
         }));
 
-        assertSame(Isolation.READ_COMMITTED, nestedIsolation);
+        assertEquals(Connection.TRANSACTION_READ_COMMITTED, nestedIsolation);
         assertEquals(1, connection.commitCount);
         assertEquals(0, connection.rollbackCount);
-        assertSame(Isolation.REPEATABLE_READ, Db.transaction(tx -> tx.getIsolation()));
+
+        int nextIsolation = Db.transaction(tx -> tx.getConnection().getTransactionIsolation());
+        assertEquals(Connection.TRANSACTION_REPEATABLE_READ, nextIsolation);
     }
 
     @Test

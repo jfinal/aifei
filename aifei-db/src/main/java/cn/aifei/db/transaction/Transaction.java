@@ -99,13 +99,6 @@ public class Transaction<R> {
     }
 
     /**
-     * 获取当前事务的隔离级别，嵌套事务与最外层事务的隔离级别相同
-     */
-    public Isolation getIsolation() {
-        return isolation;
-    }
-
-    /**
      * 开始事务
      *
      * <p>

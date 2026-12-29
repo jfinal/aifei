@@ -82,7 +82,7 @@ public class TransactionExecutorTest {
             assertTrue(tx.canCommit());
             assertTrue(fixture.config.getTransactionKit().isInTransaction());
             assertSame(fixture.connectionProxy, tx.getConnection());
-            assertSame(Isolation.REPEATABLE_READ, tx.getIsolation());
+            assertEquals(Connection.TRANSACTION_REPEATABLE_READ, fixture.connection.isolation);
             assertSame(fixture.connectionProxy, fixture.config.getConnection());
             return "committed";
         });
@@ -186,15 +186,15 @@ public class TransactionExecutorTest {
             fixture.executor.execute(fixture.config, Isolation.READ_UNCOMMITTED, inner -> {
                 assertSame(outer, inner);
                 assertSame(fixture.connectionProxy, inner.getConnection());
-                assertSame(Isolation.READ_COMMITTED, inner.getIsolation());
+                assertEquals(Connection.TRANSACTION_READ_COMMITTED, fixture.connection.isolation);
                 return null;
             });
             fixture.executor.execute(fixture.config, Isolation.READ_COMMITTED, inner -> {
                 assertSame(outer, inner);
-                assertSame(Isolation.READ_COMMITTED, inner.getIsolation());
+                assertEquals(Connection.TRANSACTION_READ_COMMITTED, fixture.connection.isolation);
                 return null;
             });
-            assertSame(Isolation.READ_COMMITTED, outer.getIsolation());
+            assertEquals(Connection.TRANSACTION_READ_COMMITTED, fixture.connection.isolation);
             return null;
         });
 
@@ -223,7 +223,7 @@ public class TransactionExecutorTest {
                 assertTrue(actual.getMessage().contains("SERIALIZABLE"));
             }
             assertFalse(outer.canCommit());
-            assertSame(Isolation.REPEATABLE_READ, outer.getIsolation());
+            assertEquals(Connection.TRANSACTION_REPEATABLE_READ, fixture.connection.isolation);
             assertEquals(0, fixture.connection.rollbackCount);
             return "continued";
         });

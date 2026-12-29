@@ -463,7 +463,7 @@ The constants `SqlKit.PARA_ARRAY_KEY`, `SqlKit.SQL_PARA_KEY`, and `WhereDirectiv
 
 The outermost transaction collects callbacks from all nested calls. After connection and `ThreadLocal` cleanup, it runs the callbacks for the confirmed outcome in reverse registration order.
 
-Nested calls on the same thread with the same `DbConfig` share one transaction. `tx.getIsolation()` always returns the `Isolation` value set by the outermost transaction.
+Nested calls on the same thread with the same `DbConfig` share one transaction. The outermost transaction sets the isolation level, which stays the same throughout the transaction.
 
 - A nested call with no explicit isolation level inherits the outer level, even if the configured default is higher.
 - An explicit level in a nested call sets a minimum requirement. If the outer level meets or exceeds it, the nested call runs at the outer level.
