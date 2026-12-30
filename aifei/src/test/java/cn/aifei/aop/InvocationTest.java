@@ -23,10 +23,39 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class InvocationTest {
+
+    @Test
+    public void hasInterceptorChecksEntireActionChainRegardlessOfProgress() throws Exception {
+        Target target = new Target(null);
+        Interceptor next = Invocation::invoke;
+        Invocation invocation = action(target, inv -> {
+            assertTrue(inv.hasInterceptor(next.getClass()));
+            assertFalse(inv.hasInterceptor(Interceptor.class));
+            inv.invoke();
+            assertTrue(inv.hasInterceptor(next.getClass()));
+        }, next);
+
+        invocation.invoke();
+
+        assertEquals(1, target.calls);
+    }
+
+    @Test
+    public void hasInterceptorWorksForProxyInvocationWithoutAction() throws Exception {
+        Target target = new Target(null);
+        Interceptor interceptor = Invocation::invoke;
+        Invocation invocation = new Invocation(target, Target.class.getMethod("run"),
+                new Object[0], new Interceptor[]{interceptor}, args -> target.result);
+
+        assertTrue(invocation.hasInterceptor(interceptor.getClass()));
+        assertFalse(invocation.hasInterceptor(Interceptor.class));
+    }
 
     @Test
     public void interceptorCanHandleActionRuntimeException() throws Exception {

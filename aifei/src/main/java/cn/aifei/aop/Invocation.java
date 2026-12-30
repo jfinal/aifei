@@ -117,6 +117,19 @@ public class Invocation {
     }
 
     /**
+     * 判断当前调用链中是否包含指定类型的拦截器，按实际类型精确匹配。
+     * 检查整条调用链，包括已执行和未执行的拦截器。
+     */
+    public boolean hasInterceptor(Class<? extends Interceptor> interceptorClass) {
+        for (Interceptor interceptor : interceptors) {
+            if (interceptor.getClass() == interceptorClass) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 获取 actionPath。
      * actionPath = targetPath + methodName
      */

@@ -91,6 +91,18 @@ public class Action {
     }
 
     /**
+     * 判断作用于 action 的拦截器中是否包含指定类型的拦截器，按实际类型精确匹配。
+     */
+    public boolean hasInterceptor(Class<? extends Interceptor> interceptorClass) {
+        for (Interceptor interceptor : interceptors) {
+            if (interceptor.getClass() == interceptorClass) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 获取 targetClass，由 Path 注解或者 Routes.add(..., target) 的 target 参数指定。
      */
     public Class<?> getTargetClass() {
